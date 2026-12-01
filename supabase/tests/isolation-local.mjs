@@ -9,7 +9,7 @@ for (const variant of ["fresh","preexisting"]) {
  const db=new PGlite({extensions:{pgcrypto}});
  await db.exec("create extension if not exists pgcrypto;"+pre);
  if(variant==="preexisting") await db.exec("create table profiles(id uuid primary key references auth.users on delete cascade, full_name text); alter table profiles enable row level security; create policy own on profiles for update using (id=auth.uid());");
- try{ await db.exec(schema); await db.exec(schema); await db.exec("grant usage on schema public to anon,authenticated; grant all on all tables in schema public to anon,authenticated; grant usage on all sequences in schema public to anon,authenticated;"); console.log(variant,"OK (ran twice)"); }catch(e){console.log(variant,"FAIL",e.message);continue}
+ try{ await db.exec(schema); await db.exec(schema); console.log(variant,"OK (ran twice)"); }catch(e){console.log(variant,"FAIL",e.message);continue}
  // functional tests
  const q=async(sql)=>{try{return (await db.query(sql)).rows}catch(e){return "ERR "+e.message}};
  await db.exec("insert into auth.users(id,raw_user_meta_data) values('00000000-0000-0000-0000-00000000000a','{\"name\":\"A A\",\"phone\":\"0100\"}'),('00000000-0000-0000-0000-00000000000b','{\"name\":\"B B\",\"phone\":\"0111\"}')");

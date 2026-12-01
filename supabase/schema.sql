@@ -128,3 +128,10 @@ create or replace function leaderboard() returns table(name text, points bigint)
   order by 2 desc limit 10 $$;
 revoke all on function redeem_code(text), rotate_parent_token(), leaderboard() from public;
 grant execute on function redeem_code(text), rotate_parent_token(), leaderboard(), parent_report(text) to anon, authenticated;
+
+-- صلاحيات الجداول (مشاريع سوبابيز الجديدة مابتديهاش تلقائي). الحماية الفعلية بتتم بسياسات RLS اللي فوق.
+grant usage on schema public to anon, authenticated;
+grant select on courses, lessons, announcements, homework, settings to anon;
+grant select, insert, update, delete on profiles, courses, lessons, quizzes, codes, enrollments, progress, attempts, questions, announcements, homework, submissions, activity, settings to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+revoke all on code_attempts from anon, authenticated;
