@@ -184,8 +184,8 @@ async function authPage(mode){
 }
 async function teacherLogin(){
   shell(`<main class="page"><div class="wrap"><div class="form card"><h1 class="pt" style="text-align:center">دخول المدرس</h1>${demoNote()}
-  <form id="tf"><label class="f">الباسورد</label><input class="inp" id="tp" type="password" dir="ltr" required><div id="em"></div><button class="btn" style="width:100%;margin-top:14px">دخول</button></form></div></div></main>`,"me");
-  document.getElementById("tf").onsubmit=async e=>{e.preventDefault();try{await DB.teacherLogin(document.getElementById("tp").value);me=null;location.hash="#/teacher"}catch(x){document.getElementById("em").innerHTML=`<div class="err">${esc(x)}</div>`}};
+  <form id="tf">${DB.demo?"":`<label class="f">رقم موبايل المدرس</label><input class="inp" id="tph" inputmode="numeric" dir="ltr" required>`}<label class="f">الباسورد</label><input class="inp" id="tp" type="password" dir="ltr" required><div id="em"></div><button class="btn" style="width:100%;margin-top:14px">دخول</button></form></div></div></main>`,"me");
+  document.getElementById("tf").onsubmit=async e=>{e.preventDefault();try{await DB.teacherLogin(document.getElementById("tp").value,(document.getElementById("tph")||{}).value);me=null;location.hash="#/teacher"}catch(x){document.getElementById("em").innerHTML=`<div class="err">${esc(x)}</div>`}};
 }
 
 async function mePage(){

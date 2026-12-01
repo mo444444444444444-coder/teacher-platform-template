@@ -36,6 +36,13 @@ for (const variant of ["fresh","preexisting"]) {
   console.log("B insert progress as A:",JSON.stringify(await as(B,"insert into progress(student_id,lesson_id) select '"+A+"',id from lessons limit 1")));
   console.log("B reads profiles (expect only self):",JSON.stringify(await as(B,"select name from profiles")));
   console.log("B read A attempts:",JSON.stringify(await as(B,"select * from attempts")));
+  await as(A,"insert into homework(id,course_id,title) values('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','h')").catch(()=>{});
+  await db.exec("insert into homework(id,course_id,title) values('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','h')");
+  console.log("A submit hw with fake grade (grade must be empty):",JSON.stringify(await as(A,"insert into submissions(student_id,homework_id,text,grade,comment) values('"+A+"','20000000-0000-0000-0000-000000000001','t','A+','great') returning grade,comment")));
+  console.log("A update own grade (must stay empty):",JSON.stringify(await as(A,"update submissions set grade='A+',text='t2' where student_id='"+A+"' returning grade,text")));
+  console.log("A ask question with fake answer (answer empty):",JSON.stringify(await as(A,"insert into questions(student_id,lesson_id,text,answer) select '"+A+"',id,'q','fake' from lessons limit 1 returning answer")));
+  console.log("B update A question (expect []):",JSON.stringify(await as(B,"update questions set answer='x' returning id")));
+  console.log("parent_report with real token:",JSON.stringify(await q("select parent_report(parent_token)->'student' s, jsonb_array_length(parent_report(parent_token)->'courses') c from profiles where phone='0100'")));
   console.log("B update settings:",JSON.stringify(await as(B,"update settings set data='{\"x\":1}' returning id")));
   await db.exec("update profiles set is_teacher=true where phone='0100'");
   console.log("A (teacher) write course:",JSON.stringify(await as(A,"insert into courses(title) values('ok') returning title")));

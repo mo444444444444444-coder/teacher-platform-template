@@ -1,18 +1,18 @@
 -- مخطط قاعدة البيانات (Supabase Free). شغّله مرة واحدة من SQL Editor.
 -- آمن لإعادة التشغيل أكتر من مرة، وبيشتغل حتى لو في جدول profiles قديم من قالب سوبابيز.
-create extension if not exists pgcrypto;
 
 create table if not exists profiles(
   id uuid primary key references auth.users on delete cascade,
   name text not null, phone text unique, is_teacher boolean not null default false,
-  parent_token text not null default encode(gen_random_bytes(16),'hex'),
+  parent_token text not null default replace(gen_random_uuid()::text,'-',''),
   created_at timestamptz default now());
 -- لو جدول profiles كان موجود من قبل (مثلاً من قالب سوبابيز) نضيف الأعمدة الناقصة
 alter table profiles add column if not exists name text not null default '';
 alter table profiles add column if not exists phone text;
 alter table profiles add column if not exists is_teacher boolean not null default false;
-alter table profiles add column if not exists parent_token text not null default encode(gen_random_bytes(16),'hex');
+alter table profiles add column if not exists parent_token text not null default replace(gen_random_uuid()::text,'-','');
 alter table profiles add column if not exists created_at timestamptz default now();
+alter table profiles alter column parent_token set default replace(gen_random_uuid()::text,'-','');
 create unique index if not exists profiles_phone_key on profiles(phone);
 -- نمسح أي سياسات قديمة على جداولنا علشان ما يفضلش سياسة تسمح بحاجة غير مقصودة
 do $$ declare r record; begin
@@ -40,10 +40,15 @@ $$ begin return coalesce((select p.is_teacher from public.profiles p where p.id=
 
 -- تقرير ولي الأمر بدون تسجيل دخول (بالتوكن فقط)
 create or replace function parent_report(p_token text) returns jsonb language sql security definer set search_path=public as $$
-  select jsonb_build_object('name',p.name,
-   'enrollments',(select coalesce(jsonb_agg(course_id),'[]') from enrollments where student_id=p.id),
-   'progress',(select coalesce(jsonb_agg(lesson_id),'[]') from progress where student_id=p.id),
-   'attempts',(select coalesce(jsonb_agg(jsonb_build_object('quiz_id',quiz_id,'score',score,'total',total,'at',at)),'[]') from attempts where student_id=p.id))
+  select jsonb_build_object('student',jsonb_build_object('name',p.name),
+   'enrollments',(select coalesce(jsonb_agg(jsonb_build_object('course_id',course_id)),'[]') from enrollments where student_id=p.id),
+   'progress',(select coalesce(jsonb_agg(jsonb_build_object('lesson_id',lesson_id)),'[]') from progress where student_id=p.id),
+   'attempts',(select coalesce(jsonb_agg(jsonb_build_object('quiz_id',quiz_id,'score',score,'total',total,'at',(extract(epoch from at)*1000)::bigint)),'[]') from attempts where student_id=p.id),
+   'activity',(select coalesce(jsonb_agg(jsonb_build_object('at',(extract(epoch from at)*1000)::bigint)),'[]') from activity where student_id=p.id),
+   'submissions',(select coalesce(jsonb_agg(jsonb_build_object('hw',h.title,'grade',sb.grade)),'[]') from submissions sb join homework h on h.id=sb.homework_id where sb.student_id=p.id),
+   'courses',(select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'title',c.title)),'[]') from courses c where c.id in (select course_id from enrollments where student_id=p.id)),
+   'lessons',(select coalesce(jsonb_agg(jsonb_build_object('id',l.id,'course_id',l.course_id)),'[]') from lessons l where l.course_id in (select course_id from enrollments where student_id=p.id)),
+   'quizzes',(select coalesce(jsonb_agg(jsonb_build_object('id',q.id,'title',q.title)),'[]') from quizzes q where q.course_id in (select course_id from enrollments where student_id=p.id)))
   from profiles p where p.parent_token=p_token $$;
 
 alter table profiles enable row level security; alter table courses enable row level security; alter table lessons enable row level security;
@@ -87,7 +92,7 @@ create policy p_set_w on settings for update using (is_teacher());
 create or replace function handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$
 begin
   insert into profiles(id,name,phone,is_teacher,parent_token)
-  values(new.id, left(coalesce(new.raw_user_meta_data->>'name','طالب'),80), left(regexp_replace(coalesce(new.raw_user_meta_data->>'phone',''),'\D','','g'),15), false, encode(gen_random_bytes(16),'hex'))
+  values(new.id, left(coalesce(new.raw_user_meta_data->>'name','طالب'),80), left(regexp_replace(coalesce(new.raw_user_meta_data->>'phone',''),'\D','','g'),15), false, replace(gen_random_uuid()::text,'-',''))
   on conflict do nothing;
   return new;
 end $$;
@@ -96,7 +101,7 @@ create trigger on_auth_user_created after insert on auth.users for each row exec
 
 -- تغيير لينك ولي الأمر (لو اتسرّب)
 create or replace function rotate_parent_token() returns text language plpgsql security definer set search_path=public as $$
-declare t text := encode(gen_random_bytes(16),'hex');
+declare t text := replace(gen_random_uuid()::text,'-','');
 begin update profiles set parent_token=t where id=auth.uid(); return t; end $$;
 
 -- منع تخمين الأكواد: 10 محاولات غلط في الساعة لكل مستخدم
@@ -128,6 +133,23 @@ create or replace function leaderboard() returns table(name text, points bigint)
   order by 2 desc limit 10 $$;
 revoke all on function redeem_code(text), rotate_parent_token(), leaderboard() from public;
 grant execute on function redeem_code(text), rotate_parent_token(), leaderboard(), parent_report(text) to anon, authenticated;
+
+-- حماية: الطالب ما يقدرش يكتب تقدير ولا رد المدرس بنفسه (حتى لو بعتها مباشرة للـ API)
+create or replace function guard_teacher_fields() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+  if not is_teacher() then
+    if tg_table_name='submissions' then
+      if tg_op='INSERT' then new.grade:=''; new.comment:=''; else new.grade:=old.grade; new.comment:=old.comment; new.student_id:=old.student_id; new.homework_id:=old.homework_id; end if;
+    elsif tg_table_name='questions' then
+      if tg_op='INSERT' then new.answer:=''; end if;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_submissions on submissions;
+create trigger guard_submissions before insert or update on submissions for each row execute function guard_teacher_fields();
+drop trigger if exists guard_questions on questions;
+create trigger guard_questions before insert on questions for each row execute function guard_teacher_fields();
 
 -- صلاحيات الجداول (مشاريع سوبابيز الجديدة مابتديهاش تلقائي). الحماية الفعلية بتتم بسياسات RLS اللي فوق.
 grant usage on schema public to anon, authenticated;
