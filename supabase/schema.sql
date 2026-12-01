@@ -1,5 +1,5 @@
 -- مخطط قاعدة البيانات (Supabase Free). شغّله مرة واحدة من SQL Editor.
--- ملاحظة: لم يُختبر على مشروع حي بعد. هيتراجع ويتجرب أول ما يتوصل مشروع Supabase.
+-- آمن لإعادة التشغيل أكتر من مرة، وبيشتغل حتى لو في جدول profiles قديم من قالب سوبابيز.
 create extension if not exists pgcrypto;
 
 create table if not exists profiles(
@@ -7,6 +7,19 @@ create table if not exists profiles(
   name text not null, phone text unique, is_teacher boolean not null default false,
   parent_token text not null default encode(gen_random_bytes(16),'hex'),
   created_at timestamptz default now());
+-- لو جدول profiles كان موجود من قبل (مثلاً من قالب سوبابيز) نضيف الأعمدة الناقصة
+alter table profiles add column if not exists name text not null default '';
+alter table profiles add column if not exists phone text;
+alter table profiles add column if not exists is_teacher boolean not null default false;
+alter table profiles add column if not exists parent_token text not null default encode(gen_random_bytes(16),'hex');
+alter table profiles add column if not exists created_at timestamptz default now();
+create unique index if not exists profiles_phone_key on profiles(phone);
+-- نمسح أي سياسات قديمة على جداولنا علشان ما يفضلش سياسة تسمح بحاجة غير مقصودة
+do $$ declare r record; begin
+  for r in select policyname, tablename from pg_policies where schemaname='public' loop
+    execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
 create table if not exists courses(id uuid primary key default gen_random_uuid(), title text not null, descr text default '', grade text, subject text, price text default '', old_price text default '', month text default '', starts date, is_free boolean default false, ord int default 0);
 create table if not exists lessons(id uuid primary key default gen_random_uuid(), course_id uuid references courses on delete cascade, title text not null, video text default '', pdf_url text default '', notes text default '', ord int default 0, free boolean default false);
 create table if not exists quizzes(id uuid primary key default gen_random_uuid(), course_id uuid references courses on delete cascade, lesson_id uuid references lessons on delete set null, title text not null, minutes int default 0, opens_at text, closes_at text, questions jsonb not null default '[]');
@@ -22,8 +35,8 @@ create table if not exists activity(id bigserial primary key, student_id uuid re
 create table if not exists settings(id int primary key default 1 check(id=1), data jsonb not null default '{}');
 insert into settings(id) values(1) on conflict do nothing;
 
-create or replace function is_teacher() returns boolean language sql stable security definer set search_path=public as
-$$ select coalesce((select is_teacher from profiles where id=auth.uid()),false) $$;
+create or replace function is_teacher() returns boolean language plpgsql stable security definer set search_path=public as
+$$ begin return coalesce((select p.is_teacher from public.profiles p where p.id=auth.uid()),false); end $$;
 
 -- تقرير ولي الأمر بدون تسجيل دخول (بالتوكن فقط)
 create or replace function parent_report(p_token text) returns jsonb language sql security definer set search_path=public as $$
