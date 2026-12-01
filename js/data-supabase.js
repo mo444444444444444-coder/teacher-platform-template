@@ -141,6 +141,16 @@ const D={
   async t_answer(id,text){await upd("questions","id="+eq(id),{answer:text})},
 
   async settings(){try{const r=await q("settings","id=eq.1&select=data");return (r[0]&&r[0].data)||{}}catch(e){return {}}},
+  async t_uploadImage(blob,kind){
+    const ext=blob.type==="image/png"?"png":"jpg",name=kind+"-"+Date.now()+"."+ext;
+    const go=()=>fetch(URL_+"/storage/v1/object/branding/"+name,{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+(SES&&SES.access_token),"Content-Type":blob.type,"Cache-Control":"public, max-age=31536000"},body:blob});
+    let r=await go();if(r.status===401&&await refresh())r=await go();
+    if(!r.ok) throw "تعذر رفع الصورة. تأكد إن التخزين متفعّل (ملف supabase/storage.sql) وإنك داخل بحساب المدرس";
+    return URL_+"/storage/v1/object/public/branding/"+name},
+  async changePassword(cur,nw){
+    const em=SES&&SES.user&&SES.user.email;if(!em) throw "سجل دخول تاني الأول";
+    try{await authCall("/auth/v1/token?grant_type=password",{email:em,password:cur})}catch(e){throw "الباسورد الحالي غلط"}
+    await api("/auth/v1/user",{method:"PUT",body:{password:nw}})},
   async t_saveSettings(o){await upd("settings","id=eq.1",{data:o})},
   async announcements(){return (await q("announcements","select=*&order=at.desc")).map(a=>({...a,at:ms(a.at)}))},
   async t_addAnnouncement(text,link){await ins("announcements",{text,link:link||""},"return=minimal")},

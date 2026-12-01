@@ -1,5 +1,5 @@
 (function(){
-const {esc,toast,fdate,wa,intl,C,DB,shell}=window.APP;
+const {esc,toast,fdate,wa,intl,C,DB,shell,safeUrl}=window.APP;
 const getShell=()=>window.APP.shell;
 const sh=(h,a)=>window.APP.shell(h,a);
 const me=()=>window.APP.getMe();
@@ -54,15 +54,44 @@ window.XT={
     ${fld("s_BRAND","اسم المنصة",s.BRAND)}${fld("s_TEACHER_NAME","اسم المدرس",s.TEACHER_NAME)}${fld("s_TAGLINE","العنوان الرئيسي",s.TAGLINE)}${fld("s_HERO_BADGE","الشارة الصغيرة",s.HERO_BADGE)}
     <label class="f">نبذة عن المدرس</label><textarea class="inp" id="s_BIO">${esc(s.BIO)}</textarea>
     ${fld("s_GRADE","الصف",s.GRADE)}${fld("s_SUBJECTS","المواد (افصل بينهم بفاصلة)",(s.SUBJECTS||[]).join("، "))}
-    ${fld("s_LOGO_URL","رابط اللوجو (اختياري)",s.LOGO_URL,"https://...")}${fld("s_LOGO_LETTER","حرف اللوجو لو مفيش صورة",s.LOGO_LETTER)}${fld("s_PHOTO_URL","رابط صورة المدرس (اختياري)",s.PHOTO_URL,"https://...")}
+    <div class="imgs"><div class="imgbox"><label class="f">اللوجو</label><div class="imgp sq" id="p_LOGO_URL">${s.LOGO_URL?`<img src="${esc(safeUrl(s.LOGO_URL))}" alt="">`:`<span>${esc(s.LOGO_LETTER||"")}</span>`}</div><input type="hidden" id="s_LOGO_URL" value="${esc(s.LOGO_URL||"")}"><div class="row"><button type="button" class="btn sm dark" data-up="LOGO_URL">رفع صورة</button><button type="button" class="btn sm ghost" data-rm="LOGO_URL">حذف</button></div><p class="mini">يُفضّل صورة مربعة. هتتقص وتتظبط تلقائياً.</p></div>
+    <div class="imgbox"><label class="f">صورة المدرس</label><div class="imgp tall" id="p_PHOTO_URL">${s.PHOTO_URL?`<img src="${esc(safeUrl(s.PHOTO_URL))}" alt="">`:`<span>بدون صورة</span>`}</div><input type="hidden" id="s_PHOTO_URL" value="${esc(s.PHOTO_URL||"")}"><div class="row"><button type="button" class="btn sm dark" data-up="PHOTO_URL">رفع صورة</button><button type="button" class="btn sm ghost" data-rm="PHOTO_URL">حذف</button></div><p class="mini">يُفضّل صورة عمودية واضحة (الوجه في النص).</p></div></div>
+    ${fld("s_LOGO_LETTER","حرف اللوجو لو مفيش صورة",s.LOGO_LETTER)}
     <div class="row" style="margin-top:10px"><label class="f" style="margin:0">اللون الأساسي <input type="color" id="s_COLOR_PRIMARY" value="${esc(s.COLOR_PRIMARY)}"></label><label class="f" style="margin:0">لون التمييز <input type="color" id="s_COLOR_ACCENT" value="${esc(s.COLOR_ACCENT)}"></label></div>
     ${fld("s_WHATSAPP","واتساب المدرس (دولي بدون +)",s.WHATSAPP,"201012345678")}
     <h3 style="margin:18px 0 4px">حصة لايف (كارت "لايف دلوقتي" في الرئيسية)</h3><p class="mini">استخدم YouTube Live أو Google Meet (مجانيين). سيب اللينك فاضي علشان الكارت يختفي.</p>
     ${fld("s_LIVE_TITLE","عنوان الحصة",s.LIVE_TITLE,"مراجعة Unit 1")}${fld("s_LIVE_AT","الميعاد (نص)",s.LIVE_AT,"الخميس 8 مساءً")}${fld("s_LIVE_LINK","لينك الحصة",s.LIVE_LINK,"https://...")}
     <label class="f">طريقة الدفع / الاشتراك</label><textarea class="inp" id="s_PAYMENT_INFO">${esc(s.PAYMENT_INFO)}</textarea>
     <div class="row" style="margin-top:14px"><button class="btn">حفظ</button><button type="button" class="btn ghost" id="s_reset">رجوع للإعدادات الأصلية</button></div></form></div>
+    <div class="card" style="margin-top:16px"><h3>تغيير باسورد الدخول</h3><form id="pwf">${fld("pw_cur","الباسورد الحالي","","","password")}${fld("pw_new","الباسورد الجديد (8 حروف أو أرقام على الأقل)","","","password")}${fld("pw_new2","تأكيد الباسورد الجديد","","","password")}<div id="pw_msg"></div><button class="btn" style="margin-top:12px">تغيير الباسورد</button></form></div>
     <div class="card" style="margin-top:16px"><h3>تصدير للنسخة النهائية</h3><textarea class="inp" id="s_exp" dir="ltr" readonly style="min-height:160px;font-family:monospace;font-size:12px">${esc(exp)}</textarea><button class="btn sm" id="s_copy" style="margin-top:8px">نسخ</button></div>`;
   },
+  pickImage(key){
+    const spec=key==="LOGO_URL"?{w:512,h:512,type:"image/png",title:"اللوجو"}:{w:960,h:1200,type:"image/jpeg",title:"صورة المدرس"};
+    const inp=document.createElement("input");inp.type="file";inp.accept="image/*";
+    inp.onchange=()=>{const f=inp.files[0];if(!f)return;if(f.size>15*1024*1024){toast("الصورة كبيرة، اختار أصغر من 15 ميجا");return}
+      const url=URL.createObjectURL(f),img=new Image();
+      img.onerror=()=>toast("الملف ده مش صورة صالحة");
+      img.onload=()=>{
+        const PW=300,PH=Math.round(PW*spec.h/spec.w);let zoom=1,ox=0,oy=0;const base=Math.max(PW/img.width,PH/img.height);
+        const ov=document.createElement("div");ov.className="crop-ov";
+        ov.innerHTML=`<div class="crop-box"><h3>${spec.title}: اسحب الصورة وكبّر زي ما تحب</h3><canvas width="${PW}" height="${PH}" id="cv"></canvas><input type="range" id="zm" min="1" max="3" step="0.01" value="1"><div class="row" style="margin-top:12px"><button class="btn" id="ok">تطبيق ورفع</button><button class="btn ghost" id="no">إلغاء</button></div><div id="cm" class="mini"></div></div>`;
+        document.body.appendChild(ov);const cv=ov.querySelector("#cv"),cx=cv.getContext("2d");
+        const clamp=()=>{const w=img.width*base*zoom,h=img.height*base*zoom;ox=Math.min(0,Math.max(PW-w,ox));oy=Math.min(0,Math.max(PH-h,oy))};
+        const draw=()=>{clamp();cx.fillStyle="#fff";cx.fillRect(0,0,PW,PH);cx.imageSmoothingQuality="high";cx.drawImage(img,ox,oy,img.width*base*zoom,img.height*base*zoom)};
+        ox=(PW-img.width*base)/2;oy=(PH-img.height*base)/2;draw();
+        ov.querySelector("#zm").oninput=e=>{const c=[PW/2-ox,PH/2-oy],o=zoom;zoom=+e.target.value;ox=PW/2-c[0]*zoom/o;oy=PH/2-c[1]*zoom/o;draw()};
+        let dr=null;cv.onpointerdown=e=>{dr=[e.clientX,e.clientY,ox,oy];cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!dr)return;ox=dr[2]+(e.clientX-dr[0]);oy=dr[3]+(e.clientY-dr[1]);draw()};cv.onpointerup=()=>dr=null;
+        const close=()=>{ov.remove();URL.revokeObjectURL(url)};ov.querySelector("#no").onclick=close;
+        ov.querySelector("#ok").onclick=async()=>{const bt=ov.querySelector("#ok");bt.disabled=true;ov.querySelector("#cm").textContent="جاري المعالجة والرفع...";
+          try{const k=spec.w/PW,out=document.createElement("canvas");out.width=spec.w;out.height=spec.h;const c2=out.getContext("2d");c2.imageSmoothingQuality="high";
+            if(spec.type==="image/jpeg"){c2.fillStyle="#fff";c2.fillRect(0,0,spec.w,spec.h)}
+            c2.drawImage(img,ox*k,oy*k,img.width*base*zoom*k,img.height*base*zoom*k);
+            const blob=await new Promise(r=>out.toBlob(r,spec.type,0.92));const u=await DB.t_uploadImage(blob,key==="LOGO_URL"?"logo":"photo");
+            document.getElementById("s_"+key).value=u;document.getElementById("p_"+key).innerHTML=`<img src="${u}" alt="">`;
+            const cur=Object.assign({},await DB.settings());cur[key]=u;await DB.t_saveSettings(cur);toast("تم رفع الصورة وحفظها");close()
+          }catch(x){ov.querySelector("#cm").textContent=String(x);bt.disabled=false}}
+      };img.src=url};inp.click()},
   exportCfg(){const keys=["BRAND","TEACHER_NAME","TAGLINE","HERO_BADGE","BIO","GRADE","SUBJECTS","LOGO_URL","LOGO_LETTER","PHOTO_URL","COLOR_PRIMARY","COLOR_ACCENT","WHATSAPP","PAYMENT_INFO","SUPABASE_URL","SUPABASE_ANON_KEY","STORAGE_KEY","DEMO_TEACHER_PASSWORD"];return "window.CONFIG = {\n"+keys.map(k=>"  "+k+": "+JSON.stringify(C[k]===undefined?"":C[k])).join(",\n")+"\n};"},
   wire(tab,arg,cs){
     const $=id=>document.getElementById(id);
@@ -73,6 +102,11 @@ window.XT={
       document.querySelectorAll("[data-g]").forEach(f=>f.onsubmit=async e=>{e.preventDefault();const i=f.querySelectorAll("input");await DB.t_grade(f.dataset.g,i[0].value,i[1].value);toast("تم الحفظ ")})}
     if(tab==="settings"){
       $("sf").onsubmit=async e=>{e.preventDefault();const o={};["BRAND","TEACHER_NAME","TAGLINE","HERO_BADGE","BIO","GRADE","LOGO_URL","LOGO_LETTER","PHOTO_URL","COLOR_PRIMARY","COLOR_ACCENT","WHATSAPP","PAYMENT_INFO","LIVE_TITLE","LIVE_AT","LIVE_LINK"].forEach(k=>o[k]=$("s_"+k).value.trim());o.SUBJECTS=$("s_SUBJECTS").value.split(/[,،]/).map(x=>x.trim()).filter(Boolean);o.WHATSAPP=o.WHATSAPP.replace(/\D/g,"");await DB.t_saveSettings(o);toast("تم الحفظ ");window.APP.route()};
+      document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{$("s_"+b.dataset.rm).value="";$("p_"+b.dataset.rm).innerHTML="<span>تم الحذف، اضغط حفظ</span>"});
+      document.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>window.XT.pickImage(b.dataset.up));
+      $("pwf").onsubmit=async e=>{e.preventDefault();const m=$("pw_msg"),cur=$("pw_cur").value,n1=$("pw_new").value,n2=$("pw_new2").value;
+        if(n1.length<8){m.innerHTML=`<div class="err">الباسورد الجديد لازم 8 على الأقل</div>`;return}if(n1!==n2){m.innerHTML=`<div class="err">التأكيد مش مطابق</div>`;return}
+        try{await DB.changePassword(cur,n1);m.innerHTML=`<div class="okmsg">تم تغيير الباسورد</div>`;$("pwf").reset()}catch(x){m.innerHTML=`<div class="err">${esc(String(x))}</div>`}};
       $("s_reset").onclick=async()=>{if(confirm("رجوع للإعدادات الأصلية؟")){await DB.t_saveSettings({});window.APP.route()}};
       $("s_copy").onclick=()=>{$("s_exp").select();try{navigator.clipboard.writeText($("s_exp").value)}catch(e){document.execCommand("copy")}toast("تم النسخ ")}}
   }

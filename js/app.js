@@ -1,7 +1,7 @@
 (function(){
 const C=window.CONFIG,BASE=Object.assign({},window.CONFIG),DB=window.DB,$app=document.getElementById("app");
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const safeUrl=u=>{u=String(u||"").trim();return /^(https?:\/\/|icons\/|\.\/)/i.test(u)?u:""};
+const safeUrl=u=>{u=String(u||"").trim();return /^(https?:\/\/|icons\/|assets\/|\.\/|data:image\/(png|jpeg|webp);base64,)/i.test(u)?u:""};
 const toast=m=>{const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),2400)};
 const driveId=v=>{const m=(v||"").match(/drive\.google\.com\/file\/d\/([\w-]+)/);return m?m[1]:""};
 const ytId=v=>{v=(v||"").trim();if(!v)return"";const m=v.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(v)?v:"")};
@@ -17,7 +17,7 @@ function applyTheme(){const r=document.documentElement.style;const p=C.COLOR_PRI
 window.APP={safeUrl,esc,toast,ytId,fdate,wa,intl,C,DB,shell:null,getMe:()=>me,route:()=>route(),start:()=>route()};
 
 async function refreshMe(){me=await DB.me()}
-const logoHtml=()=>C.LOGO_URL?`<img src="${esc(safeUrl(C.LOGO_URL))}" alt="" style="width:36px;height:36px;border-radius:11px;object-fit:cover">`:`<i>${esc(C.LOGO_LETTER||(C.BRAND||"A")[0])}</i>`;
+const logoHtml=()=>C.LOGO_URL?`<img src="${esc(safeUrl(C.LOGO_URL))}" alt="" style="width:40px;height:40px;border-radius:13px;object-fit:cover;box-shadow:0 6px 20px rgba(232,184,74,.25)">`:`<i>${esc(C.LOGO_LETTER||(C.BRAND||"A")[0])}</i>`;
 
 function shell(inner,active){
   const teacher=DB.isTeacher();
@@ -43,7 +43,7 @@ function shell(inner,active){
 }
 window.APP.shell=shell;
 const demoNote=()=>DB.demo?`<div class="note">وضع التجربة: البيانات محفوظة على جهازك بس، ومحدش تاني هيشوفها. بعد ربط قاعدة البيانات هتبقى حقيقية لكل الطلاب.</div>`:"";
-const footer=()=>`<footer><div class="wrap"><b>${esc(C.BRAND)}</b><br>${esc(C.TEACHER_NAME)}${(C.SUBJECTS||[]).length?" - "+esc(C.SUBJECTS.join(" - ")):""}${C.GRADE?" - "+esc(C.GRADE):""}<br><span class="mini">جميع الحقوق محفوظة ${new Date().getFullYear()}</span></div></footer>`;
+const footer=()=>`<footer><div class="wrap fgrid"><div><b class="fb">${esc(C.BRAND)}</b><p>${esc(C.BIO||"")}</p></div><div><h4>روابط</h4><a href="#/">الرئيسية</a><a href="#/courses">الكورسات</a><a href="#/leaderboard">لوحة الشرف</a><a href="#/login">تسجيل الدخول</a></div><div><h4>تواصل</h4><span>${esc(C.TEACHER_NAME)}</span>${(C.SUBJECTS||[]).length?`<span>${esc(C.SUBJECTS.join(" - "))}${C.GRADE?" - "+esc(C.GRADE):""}</span>`:""}${C.WHATSAPP?`<a target="_blank" rel="noopener" href="${wa(esc(C.WHATSAPP),"أهلاً")}">واتساب</a>`:""}</div></div><div class="wrap fcopy">جميع الحقوق محفوظة ${new Date().getFullYear()} - ${esc(C.BRAND)}</div></footer>`;
 
 // ---------- الصفحات ----------
 async function lastLesson(){
@@ -61,30 +61,71 @@ async function plan(){
    <div class="card" style="margin-bottom:12px"><label class="f" style="margin:0">عدد الدروس في اليوم <select class="inp" id="per">${[1,2,3,4].map(n=>`<option ${n===per?"selected":""}>${n}</option>`).join("")}</select></label></div>${rows.join("")}</div></main>${footer()}`,"plan");
   document.getElementById("per").onchange=e=>{localStorage.setItem("plan_per_"+me.id,e.target.value);plan()};
 }
-const STRIP=[['<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>',"شرح بالفيديو","في أي وقت وتعيده براحتك"],['<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9"/></svg>',"كويزات وتقييم","نتيجة فورية وتصحيح"],['<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>',"متابعة ولي الأمر","تقرير بلينك خاص"],['<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 21l5-3 5 3-1.5-7"/></svg>',"شهادات","بعد إنهاء الكورس"]];
+const IC={
+ play:'<path d="M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM10 9l5 3-5 3z"/>',
+ file:'<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6"/>',
+ check:'<path d="M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9"/>',
+ chat:'<path d="M21 12a8 8 0 01-11.5 7.2L4 21l1.8-5.5A8 8 0 1121 12zM9 11h6M9 14h4"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"/>',
+ phone:'<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>',
+ award:'<circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 21l5-3 5 3-1.5-7"/>',
+ users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 5a3.5 3.5 0 010 7M18 14.5c2 .6 3.5 2.2 3.5 5"/>',
+ chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+ cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ live:'<circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 000 11.4M17.7 6.3a8 8 0 010 11.4M3.5 3.5a12 12 0 000 17M20.5 3.5a12 12 0 010 17"/>',
+ lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>'};
+const ic=(k,s)=>`<svg viewBox="0 0 24 24" width="${s||26}" height="${s||26}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
+const DEF_FAQ=[["إزاي أشترك في الكورس؟","سجّل حساب برقم موبايلك، واطلب كود الاشتراك من المدرس، واكتبه في صفحة الكورس وكل الدروس بتتفتح."],["أقدر أذاكر من الموبايل؟","أكيد. المنصة بتشتغل على أي موبايل، وتقدر تضيفها على الشاشة الرئيسية وتفتحها زي التطبيق."],["الكويزات بتتصحح إزاي؟","بعد التسليم بتشوف درجتك وإجاباتك الصح والغلط فوراً، وتقدر تعيد الكويز."],["ولي الأمر يقدر يتابعني؟","أيوه. كل طالب له لينك خاص يشوف منه تقدمه ودرجاته من غير ما يحتاج حساب."],["لو واجهت مشكلة أعمل إيه؟","اكتب سؤالك تحت الدرس أو كلّم المدرس على واتساب وهتلاقي الرد."]];
+const DEF_TEST=[["طالبة ثانوي","الشرح منظم والكويزات بتفهمني غلطاتي فوراً. بقيت أذاكر من الموبايل في أي وقت.","assets/s1.jpg"],["طالب ثانوي","أحلى حاجة إني أعيد الدرس كل ما أحتاج، وأسأل وألاقي الرد تحت الدرس.","assets/s2.jpg"],["ولي أمر","لينك المتابعة خلاني أشوف مستوى ابني ودرجاته بدون ما أسأل كل شوية.",""]];
+function reveal(){const els=document.querySelectorAll(".rv");if(!("IntersectionObserver" in window)||localStorage.acad_noanim==="1"||matchMedia("(prefers-reduced-motion:reduce)").matches){els.forEach(e=>e.classList.add("in"));document.querySelectorAll("[data-n]").forEach(e=>e.textContent=e.dataset.n);return}
+ const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add("in");io.unobserve(x.target)}}),{threshold:.12});els.forEach(e=>io.observe(e));
+ const cio=new IntersectionObserver(es=>es.forEach(x=>{if(!x.isIntersecting)return;cio.unobserve(x.target);const el=x.target,t=+el.dataset.n,s=performance.now();(function f(n){const p=Math.min(1,(n-s)/1100);el.textContent=Math.round(t*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(s)}),{threshold:.6});
+ document.querySelectorAll("[data-n]").forEach(e=>cio.observe(e))}
 async function home(){
   const cs=await DB.courses();const ann=await DB.announcements();const resume=me?await lastLesson():null;
+  let nl=0;for(const c of cs){try{nl+=(await DB.lessons(c.id)).length}catch(e){}}
+  const heroImg=safeUrl(C.PHOTO_URL)||safeUrl(C.HERO_IMAGE)||"assets/hero.jpg";
+  const faqs=C.FAQ||DEF_FAQ,tests=C.TESTIMONIALS||DEF_TEST;
+  const nameRaw=(C.TEACHER_NAME||"").trim();
   shell(`
   <section class="hero"><div class="wrap">
-    <div><span class="badge">${esc(C.HERO_BADGE||"")}</span>
+    <div class="hc rv"><span class="badge">${esc(C.HERO_BADGE||"")}</span>
     <h1>${esc(C.TAGLINE)}</h1>
     <p>${esc(C.BIO||"")}</p>
-    <div class="cta"><a class="btn" href="${me?"#/courses":"#/signup"}">${me?"روح للكورسات":"سجل دلوقتي مجانا"}</a><a class="btn light" href="#/courses">شوف الكورسات</a></div></div>
-    <div class="teacher-card">${C.PHOTO_URL?`<img class="avatar" src="${esc(safeUrl(C.PHOTO_URL))}" alt="" style="object-fit:cover">`:`<div class="avatar"><svg viewBox="0 0 24 24" width="58" height="58" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5M22 9v6"/></svg></div>`}<h3>${esc(C.TEACHER_NAME)}</h3><p>${esc((C.SUBJECTS||[]).join(" - "))}${C.GRADE?" - "+esc(C.GRADE):""}</p><div class="hstats"><div><b>${cs.length}</b><span>كورس</span></div><div><b>24/7</b><span>متاح دايماً</span></div><div><b>فوري</b><span>تصحيح الكويز</span></div></div></div>
+    <div class="cta"><a class="btn lg" href="${me?"#/courses":"#/signup"}">${me?"روح للكورسات":"سجل دلوقتي مجانا"}</a><a class="btn lg light" href="#/courses">شوف الكورسات</a></div>
+    <div class="trust"><div class="stack"><img src="assets/s1.jpg" alt=""><img src="assets/s2.jpg" alt=""><i>${ic("users",18)}</i></div><span>دروس، كويزات، ومتابعة ولي الأمر في مكان واحد</span></div></div>
+    <div class="hv rv"><div class="frame"><img src="${esc(heroImg)}" alt="${esc(nameRaw)}" fetchpriority="high"><div class="shade"></div>
+      <div class="plate"><b>${esc(nameRaw)}</b><span>${esc((C.SUBJECTS||[]).join(" - "))}${C.GRADE?" - "+esc(C.GRADE):""}</span></div></div>
+      <div class="chip c1"><span class="ring" style="--p:92"><b>92%</b></span><div><b>نتيجة الكويز</b><span>اتصحح فوراً</span></div></div>
+      <div class="chip c2"><i>${ic("shield",20)}</i><div><b>تقرير ولي الأمر</b><span>جاهز بلينك خاص</span></div></div>
+      <div class="chip c3"><i>${ic("play",20)}</i><div><b>كمّل من حيث وقفت</b><span>الدرس التالي</span></div></div></div>
   </div></section>
-  <section class="strip"><div class="wrap"><div class="in">${STRIP.map(x=>`<div class="it">${x[0]}<div><b>${x[1]}</b><span>${x[2]}</span></div></div>`).join("")}</div></div></section>
+  <section class="band"><div class="wrap"><div class="in">
+    <div><b data-n="${cs.length}">0</b><span>كورس متاح</span></div><div><b data-n="${nl}">0</b><span>درس ومحتوى</span></div><div><b>24/7</b><span>متاح في أي وقت</span></div><div><b>100%</b><span>على الموبايل</span></div></div></div></section>
   ${safeUrl(C.LIVE_LINK)?`<section class="block" style="padding-bottom:0"><div class="wrap"><div class="card" style="border-color:#e0245e"><div class="row"><b>لايف دلوقتي: ${esc(C.LIVE_TITLE||"حصة لايف")}</b><span class="sp"></span>${C.LIVE_AT?`<span class="mini">${esc(C.LIVE_AT)}</span>`:""}<a class="btn sm" target="_blank" rel="noopener" href="${esc(safeUrl(C.LIVE_LINK))}">ادخل الحصة</a></div></div></div></section>`:""}
-  ${resume?`<section class="block" style="padding-bottom:0"><div class="wrap"><div class="card" style="border-color:var(--ok)"><div class="row"><b>▶كمّل من حيث وقفت: ${esc(resume.title)}</b><span class="sp"></span><a class="btn sm" href="#/lesson/${resume.id}">كمّل</a><a class="btn sm ghost" href="#/plan">خطتي</a></div></div></div></section>`:""}
+  ${resume?`<section class="block" style="padding-bottom:0"><div class="wrap"><div class="card" style="border-color:var(--ok)"><div class="row"><b>كمّل من حيث وقفت: ${esc(resume.title)}</b><span class="sp"></span><a class="btn sm" href="#/lesson/${resume.id}">كمّل</a><a class="btn sm ghost" href="#/plan">خطتي</a></div></div></div></section>`:""}
   ${ann.length?`<section class="block" style="padding-bottom:0"><div class="wrap"><div class="card" style="border-color:var(--gold)"><h3>إعلانات</h3>${ann.slice(0,3).map(a=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${esc(a.text)} <span class="mini">(${fdate(a.at)})</span>${safeUrl(a.link)?` <a class="btn sm" href="${esc(safeUrl(a.link))}" target="_blank" rel="noopener">ادخل</a>`:""}</div>`).join("")}</div></div></section>`:""}
-  <section class="block"><div class="wrap"><h2>إيه اللي هتلاقيه هنا؟</h2><p class="sub">كل اللي محتاجه للمذاكرة في مكان واحد</p>
-   <div class="grid g3">
-    ${[["<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM10 9l5 3-5 3z\"/></svg>","دروس فيديو منظمة","كل درس بالترتيب وتقدر تعيده في أي وقت."],["<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6\"/></svg>","ملفات PDF","ملازم وملخصات تحملها وتذاكر منها."],["<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9\"/></svg>","كويزات بتتصحح فوراً","اعرف مستواك وغلطاتك بعد كل درس."],["<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 12a8 8 0 01-11.5 7.2L4 21l1.8-5.5A8 8 0 1121 12zM9 11h6M9 14h4\"/></svg>","اسأل المدرس","اكتب سؤالك تحت الدرس وهتلاقي الرد."],["<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4\"/></svg>","تقرير ولي الأمر","لينك يتابع منه ولي الأمر تقدمك ودرجاتك."],["<svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2\" width=\"10\" height=\"20\" rx=\"2.5\"/><path d=\"M11 18h2\"/></svg>","على الموبايل","ضيفها على شاشة موبايلك وتشتغل زي التطبيق."]].map(f=>`<div class="card feat"><div class="ic">${f[0]}</div><h3>${f[1]}</h3><p>${f[2]}</p></div>`).join("")}
-   </div></div></section>
-  <section class="block" style="padding-top:0"><div class="wrap"><h2>الكورسات</h2><p class="sub">اختار كورسك</p>
+  <section class="block"><div class="wrap"><div class="sh rv"><span class="eyebrow">المميزات</span><h2>كل اللي محتاجه للمذاكرة في مكان واحد</h2><p class="sub">تجربة مصممة علشان الطالب يفهم ويتابع، وولي الأمر يطمن.</p></div>
+   <div class="bento">
+    <div class="card b1 rv"><div class="vis v-video"><div class="scr"><span class="pl">${ic("play",22)}</span><div class="pb"><i style="width:62%"></i></div></div><div class="ls"><u></u><u class="on"></u><u></u></div></div><h3>دروس فيديو منظمة</h3><p>كل درس بالترتيب، وتقدر تعيده وتكمل من حيث وقفت.</p></div>
+    <div class="card b2 rv"><div class="vis v-quiz"><div class="q"><b>سؤال 3 من 10</b><u class="r"></u><u class="r s"></u><u class="r"></u></div><span class="ring" style="--p:88"><b>88%</b></span></div><h3>كويزات بتتصحح فوراً</h3><p>اعرف مستواك وغلطاتك بعد كل درس.</p></div>
+    <div class="card feat rv"><div class="ic">${ic("file")}</div><h3>ملفات PDF</h3><p>ملازم وملخصات تحملها وتذاكر منها.</p></div>
+    <div class="card feat rv"><div class="ic">${ic("chat")}</div><h3>اسأل المدرس</h3><p>اكتب سؤالك تحت الدرس وهتلاقي الرد.</p></div>
+    <div class="card b3 rv"><div class="vis v-rep"><i style="height:38%"></i><i style="height:60%"></i><i style="height:48%"></i><i style="height:78%"></i><i style="height:92%"></i></div><h3>تقرير ولي الأمر</h3><p>لينك خاص يتابع منه ولي الأمر تقدمك ودرجاتك من غير حساب.</p></div>
+    <div class="card feat rv"><div class="ic">${ic("phone")}</div><h3>على الموبايل</h3><p>ضيفها على شاشتك وتشتغل زي التطبيق.</p></div>
+    <div class="card feat rv"><div class="ic">${ic("award")}</div><h3>شهادات</h3><p>شهادة إتمام بعد إنهاء الكورس.</p></div>
+       </div></div></section>
+  <section class="block" style="padding-top:0"><div class="wrap"><div class="sh rv"><span class="eyebrow">الكورسات</span><h2>اختار كورسك</h2></div>
    <div class="grid g3">${cs.map(courseCard).join("")||`<div class="empty-state">لسه مفيش كورسات.</div>`}</div></div></section>
-  <section class="block" style="padding-top:0"><div class="wrap"><h2>إزاي تشترك؟</h2><p class="sub">3 خطوات بس</p>
-   <div class="grid g3"><div class="card"><h3>1. سجل حساب</h3><p class="mini">برقم موبايلك وباسورد.</p></div><div class="card"><h3>2. خد كود الاشتراك</h3><p class="mini">${esc(C.PAYMENT_INFO||"")}</p>${C.WHATSAPP?`<a class="btn sm" style="margin-top:8px" target="_blank" rel="noopener" href="${wa(esc(C.WHATSAPP),"أهلاً "+C.TEACHER_NAME+"، عايز أشترك وأخد كود التفعيل")}">اطلب الكود على واتساب</a>`:""}</div><div class="card"><h3>3. اكتب الكود وذاكر</h3><p class="mini">وكل الدروس تفتحلك.</p></div></div></div></section>
+  <section class="block" style="padding-top:0"><div class="wrap"><div class="sh rv"><span class="eyebrow">ابدأ</span><h2>إزاي تشترك؟</h2><p class="sub">3 خطوات بس</p></div>
+   <div class="steps">${[["1","سجل حساب","برقم موبايلك وباسورد."],["2","خد كود الاشتراك",esc(C.PAYMENT_INFO||"")],["3","اكتب الكود وذاكر","وكل الدروس تفتحلك على طول."]].map((x,i)=>`<div class="step rv"><span class="num">${x[0]}</span><h3>${x[1]}</h3><p>${x[2]}</p>${i===1&&C.WHATSAPP?`<a class="btn sm" style="margin-top:10px" target="_blank" rel="noopener" href="${wa(esc(C.WHATSAPP),"أهلاً "+C.TEACHER_NAME+"، عايز أشترك وأخد كود التفعيل")}">اطلب الكود على واتساب</a>`:""}</div>`).join("")}</div></div></section>
+  ${tests.length?`<section class="block" style="padding-top:0"><div class="wrap"><div class="sh rv"><span class="eyebrow">آراء</span><h2>الطلاب بيقولوا إيه</h2></div>
+   <div class="grid g3">${tests.map(t=>`<div class="card tst rv"><div class="stars">${"★".repeat(5)}</div><p>${esc(t[1])}</p><div class="who">${t[2]?`<img src="${esc(safeUrl(t[2]))}" alt="">`:`<i>${ic("users",18)}</i>`}<b>${esc(t[0])}</b></div></div>`).join("")}</div>${DB.demo?`<p class="mini" style="margin-top:12px">آراء نموذجية للتجربة. استبدلها بآراء حقيقية في config.js (TESTIMONIALS) أو احذفها.</p>`:""}</div></section>`:""}
+  <section class="block" style="padding-top:0"><div class="wrap faqw"><div class="sh rv"><span class="eyebrow">أسئلة</span><h2>أسئلة شائعة</h2></div>
+   <div class="faq rv">${faqs.map(f=>`<details><summary>${esc(f[0])}</summary><p>${esc(f[1])}</p></details>`).join("")}</div></div></section>
+  <section class="block" style="padding-top:0"><div class="wrap"><div class="cta-band rv"><div><h2>جاهز تبدأ؟</h2><p>سجل حسابك دلوقتي وابدأ أول درس مجاناً.</p></div><div class="row"><a class="btn lg dk" href="${me?"#/courses":"#/signup"}">${me?"روح للكورسات":"سجل دلوقتي"}</a>${C.WHATSAPP?`<a class="btn lg light" target="_blank" rel="noopener" href="${wa(esc(C.WHATSAPP),"أهلاً "+C.TEACHER_NAME+"، عندي استفسار")}">كلمنا على واتساب</a>`:""}</div></div></div></section>
   ${footer()}`,"home");
+  reveal();
 }
 function priceBadge(c){
   const out=[];

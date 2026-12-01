@@ -3,7 +3,7 @@
 const CF=window.CONFIG;const KEY=CF.STORAGE_KEY||"academy_demo_v2";
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 function seed(){
-  const c1=uid();
+  const c1=uid(),c2=uid(),c3=uid();
   const l=[
    ["مقدمة: إزاي تذاكر المادة دي",""],
    ["الوحدة الأولى: الدرس الأول",""],
@@ -15,8 +15,10 @@ function seed(){
     {q:"لما بتسأل المدرس سؤال، بتلاقي الرد فين؟",options:["تحت الدرس في المنصة","في الإعلانات بس","مفيش رد","في تقرير ولي الأمر"],answer:0},
     {q:"الكويز بيتصحح:",options:["فوراً بعد التسليم","بعد أسبوع","يدوياً بس","مش بيتصحح"],answer:0}]};
   return {
-    courses:[{id:c1,title:"كورس تجريبي: "+(CF.SUBJECTS[0]||"المادة"),desc:"شرح مبسط لكل وحدات المنهج مع تدريبات وكويزات بعد كل درس. (ده كورس تجريبي، عدله أو احذفه من لوحة المدرس)",grade:CF.GRADE,subject:CF.SUBJECTS[0]||""}],
-    lessons:l,quizzes:[q],codes:[],students:[],enrollments:[],progress:[],attempts:[],questions:[],
+    courses:[{id:c1,title:"كورس تجريبي: "+(CF.SUBJECTS[0]||"المادة"),desc:"شرح مبسط لكل وحدات المنهج مع تدريبات وكويزات بعد كل درس. (ده كورس تجريبي، عدله أو احذفه من لوحة المدرس)",grade:CF.GRADE,subject:CF.SUBJECTS[0]||""},
+      {id:c2,title:"مراجعة نهائية",desc:"ملخصات مركزة وتدريبات على كل أجزاء المنهج قبل الامتحان.",grade:CF.GRADE,subject:CF.SUBJECTS[0]||"",price:"250 ج"},
+      {id:c3,title:"كورس مجاني: أساسيات",desc:"ابدأ من هنا: شرح الأساسيات بشكل مبسط ومجاني لكل الطلاب.",grade:CF.GRADE,subject:CF.SUBJECTS[0]||"",is_free:true}],
+    lessons:l.concat(["الدرس الأول","الدرس الثاني"].map((t,i)=>({id:uid(),course_id:c2,title:t,video:"",pdf_url:"",notes:"",ord:i+1,free:i===0})),["مقدمة","الأساسيات"].map((t,i)=>({id:uid(),course_id:c3,title:t,video:"",pdf_url:"",notes:"",ord:i+1,free:true}))),quizzes:[q],codes:[],students:[],enrollments:[],progress:[],attempts:[],questions:[],
     session:null,teacher:false,demo:true,settings:{},announcements:[],homework:[],submissions:[],activity:[]
   };
 }
@@ -39,7 +41,7 @@ const D={
   async login({phone,password}){
     phone=norm(phone);const st=S.students.find(s=>s.phone===phone&&s.password===password);
     if(!st) throw "الرقم أو الباسورد غلط"; S.session=st.id;S.teacher=false;save();return st},
-  async teacherLogin(pw){ if(pw!==(CF.DEMO_TEACHER_PASSWORD||"teacher123")) throw "الباسورد غلط"; S.teacher=true;S.session=null;save()},
+  async teacherLogin(pw){ if(pw!==(S.settings.TPW||CF.DEMO_TEACHER_PASSWORD||"teacher123")) throw "الباسورد غلط"; S.teacher=true;S.session=null;save()},
   async logout(){S.session=null;S.teacher=false;save()},
   async courses(){return S.courses},
   async course(id){return S.courses.find(c=>c.id===id)},
@@ -84,7 +86,9 @@ const D={
 
   // ----- مميزات إضافية -----
   async settings(){return S.settings},
-  async t_saveSettings(o){S.settings=o;save()},
+  async t_saveSettings(o){const k=S.settings.TPW;S.settings=o;if(k)S.settings.TPW=k;save()},
+  async t_uploadImage(blob,kind){return await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no("تعذر قراءة الصورة");r.readAsDataURL(blob)})},
+  async changePassword(cur,nw){if(cur!==(S.settings.TPW||CF.DEMO_TEACHER_PASSWORD||"teacher123"))throw "الباسورد الحالي غلط";S.settings.TPW=nw;save()},
   async announcements(){return S.announcements.slice().sort((a,b)=>b.at-a.at)},
   async t_addAnnouncement(text,link){S.announcements.push({id:uid(),text,link:link||"",at:Date.now()});save()},
   async t_delAnnouncement(id){S.announcements=S.announcements.filter(a=>a.id!==id);save()},
