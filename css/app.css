@@ -121,3 +121,4 @@ footer b{color:#fff}
 .cert h1{font-size:38px;color:var(--navy);margin:8px 0}.cert h2{font-size:34px;color:var(--gold2);margin:10px 0}.cert h3{font-size:24px;margin:8px 0 18px}
 @media print{header.top,.tabbar,.wa,.row,footer,#toast{display:none!important}body{background:#fff}.cert{border-width:12px}}
 [data-theme=dark] .tabbar a.on,[data-theme=dark] .tabbar a{color:#cdd9ee}[data-theme=dark] .tabbar a.on{color:var(--gold)}
+.tabbar a b svg{display:block;margin:0 auto}.feat .ic{color:var(--gold)}
