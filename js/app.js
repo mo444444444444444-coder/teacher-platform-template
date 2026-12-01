@@ -1,0 +1,326 @@
+(function(){
+const C=window.CONFIG,BASE=Object.assign({},window.CONFIG),DB=window.DB,$app=document.getElementById("app");
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl=u=>{u=String(u||"").trim();return /^(https?:\/\/|icons\/|\.\/)/i.test(u)?u:""};
+const toast=m=>{const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),2400)};
+const driveId=v=>{const m=(v||"").match(/drive\.google\.com\/file\/d\/([\w-]+)/);return m?m[1]:""};
+const ytId=v=>{v=(v||"").trim();if(!v)return"";const m=v.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(v)?v:"")};
+const fdate=t=>new Date(t).toLocaleDateString("ar-EG",{day:"numeric",month:"short"});
+let me=null;
+const wa=(num,text)=>"https://wa.me/"+num+(text?"?text="+encodeURIComponent(text):"");
+const intl=p=>"20"+String(p).replace(/^0/,"");
+function shade(hex,amt){const n=parseInt(hex.replace("#",""),16);let r=(n>>16)+amt,g=(n>>8&255)+amt,b=(n&255)+amt;const c=v=>Math.max(0,Math.min(255,v));return "#"+((1<<24)+(c(r)<<16)+(c(g)<<8)+c(b)).toString(16).slice(1)}
+function applyTheme(){const r=document.documentElement.style;const p=C.COLOR_PRIMARY||"#0b1f3a",a=C.COLOR_ACCENT||"#f5b83d";
+ r.setProperty("--navy",p);r.setProperty("--navy2",shade(p,22));r.setProperty("--gold",a);r.setProperty("--gold2",shade(a,-22));
+ document.documentElement.dataset.theme=localStorage.getItem("acad_theme")||"light";
+ document.title=C.BRAND+" | "+(C.GRADE||"");const m=document.querySelector('meta[name=theme-color]');if(m)m.content=p}
+window.APP={safeUrl,esc,toast,ytId,fdate,wa,intl,C,DB,shell:null,getMe:()=>me,route:()=>route(),start:()=>route()};
+
+async function refreshMe(){me=await DB.me()}
+const logoHtml=()=>C.LOGO_URL?`<img src="${esc(safeUrl(C.LOGO_URL))}" alt="" style="width:36px;height:36px;border-radius:11px;object-fit:cover">`:`<i>${esc(C.LOGO_LETTER||(C.BRAND||"A")[0])}</i>`;
+
+function shell(inner,active){
+  const teacher=DB.isTeacher();
+  const nav=`<nav class="main">
+   <a href="#/" class="hide-m ${active==="home"?"on":""}">الرئيسية</a>
+   <a href="#/courses" class="hide-m ${active==="courses"?"on":""}">الكورسات</a><a href="#/leaderboard" class="hide-m ${active==="lb"?"on":""}">لوحة الشرف</a>
+   ${me?`<a href="#/me" class="hide-m ${active==="me"?"on":""}">حسابي</a>`:""}
+   ${teacher?`<a href="#/teacher" class="hide-m ${active==="teacher"?"on":""}">لوحة المدرس</a>`:""}
+   <button id="th" aria-label="الوضع الليلي" title="الوضع الليلي">🌓</button>${me||teacher?`<button id="lo">خروج</button>`:`<a href="#/login" class="on">دخول</a>`}
+  </nav>`;
+  const tb=`<div class="tabbar">
+    <a href="#/" class="${active==="home"?"on":""}"><b>🏠</b>الرئيسية</a>
+    <a href="#/courses" class="${active==="courses"?"on":""}"><b>📚</b>الكورسات</a>
+    <a href="${me?"#/plan":"#/login"}" class="${active==="plan"?"on":""}"><b>📅</b>${me?"خطتي":"دخول"}</a>
+    <a href="${me?"#/me":"#/login"}" class="${active==="me"?"on":""}"><b>👤</b>${me?"حسابي":"دخول"}</a>
+    ${teacher?`<a href="#/teacher" class="${active==="teacher"?"on":""}"><b>🎛️</b>المدرس</a>`:""}
+  </div>`;
+  const waBtn=C.WHATSAPP?`<a class="wa" href="${wa(esc(C.WHATSAPP),"أهلاً "+C.TEACHER_NAME+"، عندي استفسار")}" target="_blank" rel="noopener" aria-label="واتساب">💬</a>`:"";
+  $app.innerHTML=`<header class="top"><div class="wrap"><a class="logo" href="#/">${logoHtml()}<span>${esc(C.BRAND)}</span></a>${nav}</div></header>${inner}${tb}${waBtn}`;
+  const th=document.getElementById("th");if(th)th.onclick=()=>{localStorage.setItem("acad_theme",document.documentElement.dataset.theme==="dark"?"light":"dark");applyTheme()};
+  const lo=document.getElementById("lo");if(lo)lo.onclick=async()=>{await DB.logout();me=null;location.hash="#/";toast("تم تسجيل الخروج")};
+  window.scrollTo(0,0);
+}
+window.APP.shell=shell;
+const demoNote=()=>DB.demo?`<div class="note">⚠️ وضع التجربة: البيانات محفوظة على جهازك بس، ومحدش تاني هيشوفها. بعد ربط قاعدة البيانات هتبقى حقيقية لكل الطلاب.</div>`:"";
+const footer=()=>`<footer><div class="wrap"><b>${esc(C.BRAND)}</b><br>${esc(C.TEACHER_NAME)} - مدرس اللغة الإنجليزية للصف الثالث الثانوي<br><span class="mini">جميع الحقوق محفوظة ${new Date().getFullYear()}</span></div></footer>`;
+
+// ---------- الصفحات ----------
+async function lastLesson(){
+  const act=(await DB.activity(me.id)).slice().sort((a,b)=>b.at-a.at)[0]; if(!act) return null;
+  const l=await DB.lesson(act.lesson_id); if(!l) return null;
+  return (await DB.enrolled(me.id,l.course_id))?l:null;
+}
+async function plan(){
+  if(!me){location.hash="#/login";return}
+  const per=+(localStorage.getItem("plan_per_"+me.id)||1);const pr=await DB.progress(me.id);const todo=[];
+  for(const c of await DB.courses()){ if(!(await DB.enrolled(me.id,c.id)))continue; for(const l of await DB.lessons(c.id)) if(!pr.some(p=>p.lesson_id===l.id)) todo.push({l,c}) }
+  const days=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];const t0=new Date();
+  const rows=[];for(let i=0;i<7;i++){const d=new Date(t0.getTime()+i*864e5);rows.push(`<div class="card" style="margin-bottom:8px"><b>${days[d.getDay()]}</b> <span class="mini">${d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"})}</span>${todo.slice(i*per,i*per+per).map(x=>`<div style="margin-top:6px"><a href="#/lesson/${x.l.id}">${esc(x.l.title)}</a> <span class="mini">(${esc(x.c.title)})</span></div>`).join("")||`<div class="mini" style="margin-top:6px">راحة أو مراجعة ✨</div>`}</div>`)}
+  shell(`<main class="page"><div class="wrap" style="max-width:720px"><h1 class="pt">📅 خطة المذاكرة الأسبوعية</h1><div class="crumb">دروسك الجاية متوزعة على 7 أيام. باقي ${todo.length} درس.</div>
+   <div class="card" style="margin-bottom:12px"><label class="f" style="margin:0">عدد الدروس في اليوم <select class="inp" id="per">${[1,2,3,4].map(n=>`<option ${n===per?"selected":""}>${n}</option>`).join("")}</select></label></div>${rows.join("")}</div></main>${footer()}`,"plan");
+  document.getElementById("per").onchange=e=>{localStorage.setItem("plan_per_"+me.id,e.target.value);plan()};
+}
+async function home(){
+  const cs=await DB.courses();const ann=await DB.announcements();const resume=me?await lastLesson():null;
+  shell(`
+  <section class="hero"><div class="wrap">
+    <div><span class="badge">${esc(C.HERO_BADGE||"")}</span>
+    <h1>${esc(C.TAGLINE)}</h1>
+    <p>${esc(C.BIO||"")}</p>
+    <div class="cta"><a class="btn" href="${me?"#/courses":"#/signup"}">${me?"روح للكورسات":"سجل دلوقتي مجانا"}</a><a class="btn light" href="#/courses">شوف الكورسات</a></div></div>
+    <div class="teacher-card">${C.PHOTO_URL?`<img class="avatar" src="${esc(safeUrl(C.PHOTO_URL))}" alt="" style="object-fit:cover">`:`<div class="avatar">${esc((C.TEACHER_NAME||"م").replace(/^(مستر|أستاذ|مس|دكتور|د\.)\s+/,"")[0])}</div>`}<h3>${esc(C.TEACHER_NAME)}</h3><p>${esc((C.SUBJECTS||[]).join(" - "))}${C.GRADE?" - "+esc(C.GRADE):""}</p></div>
+  </div></section>
+  ${safeUrl(C.LIVE_LINK)?`<section class="block" style="padding-bottom:0"><div class="wrap"><div class="card" style="border-color:#e0245e"><div class="row"><b>🔴 لايف دلوقتي: ${esc(C.LIVE_TITLE||"حصة لايف")}</b><span class="sp"></span>${C.LIVE_AT?`<span class="mini">${esc(C.LIVE_AT)}</span>`:""}<a class="btn sm" target="_blank" rel="noopener" href="${esc(safeUrl(C.LIVE_LINK))}">ادخل الحصة</a></div></div></div></section>`:""}
+  ${resume?`<section class="block" style="padding-bottom:0"><div class="wrap"><div class="card" style="border-color:var(--ok)"><div class="row"><b>▶️ كمّل من حيث وقفت: ${esc(resume.title)}</b><span class="sp"></span><a class="btn sm" href="#/lesson/${resume.id}">كمّل</a><a class="btn sm ghost" href="#/plan">📅 خطتي</a></div></div></div></section>`:""}
+  ${ann.length?`<section class="block" style="padding-bottom:0"><div class="wrap"><div class="card" style="border-color:var(--gold)"><h3>📢 إعلانات</h3>${ann.slice(0,3).map(a=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${esc(a.text)} <span class="mini">(${fdate(a.at)})</span>${safeUrl(a.link)?` <a class="btn sm" href="${esc(safeUrl(a.link))}" target="_blank" rel="noopener">ادخل</a>`:""}</div>`).join("")}</div></div></section>`:""}
+  <section class="block"><div class="wrap"><h2>إيه اللي هتلاقيه هنا؟</h2><p class="sub">كل اللي محتاجه للمذاكرة في مكان واحد</p>
+   <div class="grid g3">
+    ${[["🎬","دروس فيديو منظمة","كل درس بالترتيب وتقدر تعيده في أي وقت."],["📄","ملفات PDF","ملازم وملخصات تحملها وتذاكر منها."],["✅","كويزات بتتصحح فوراً","اعرف مستواك وغلطاتك بعد كل درس."],["❓","اسأل المدرس","اكتب سؤالك تحت الدرس وهتلاقي الرد."],["👨‍👩‍👦","تقرير ولي الأمر","لينك يتابع منه ولي الأمر تقدمك ودرجاتك."],["📱","على الموبايل","ضيفها على شاشة موبايلك وتشتغل زي التطبيق."]].map(f=>`<div class="card feat"><div class="ic">${f[0]}</div><h3>${f[1]}</h3><p>${f[2]}</p></div>`).join("")}
+   </div></div></section>
+  <section class="block" style="padding-top:0"><div class="wrap"><h2>الكورسات</h2><p class="sub">اختار كورسك</p>
+   <div class="grid g3">${cs.map(courseCard).join("")||`<div class="empty-state">لسه مفيش كورسات.</div>`}</div></div></section>
+  <section class="block" style="padding-top:0"><div class="wrap"><h2>إزاي تشترك؟</h2><p class="sub">3 خطوات بس</p>
+   <div class="grid g3"><div class="card"><h3>1. سجل حساب</h3><p class="mini">برقم موبايلك وباسورد.</p></div><div class="card"><h3>2. خد كود الاشتراك</h3><p class="mini">${esc(C.PAYMENT_INFO||"")}</p>${C.WHATSAPP?`<a class="btn sm" style="margin-top:8px" target="_blank" rel="noopener" href="${wa(esc(C.WHATSAPP),"أهلاً "+C.TEACHER_NAME+"، عايز أشترك وأخد كود التفعيل")}">اطلب الكود على واتساب</a>`:""}</div><div class="card"><h3>3. اكتب الكود وذاكر</h3><p class="mini">وكل الدروس تفتحلك.</p></div></div></div></section>
+  ${footer()}`,"home");
+}
+function priceBadge(c){
+  const out=[];
+  if(c.is_free) out.push(`<span class="pill ok">🎁 كورس مجاني</span>`);
+  else if(c.price) out.push(`<span class="pill ok">${c.old_price?`<s style="opacity:.6;margin-inline-end:6px">${esc(c.old_price)}</s>`:""}${esc(c.price)}</span>`);
+  if(c.month) out.push(`<span class="pill">${esc(c.month)}</span>`);
+  if(c.starts){const d=new Date(c.starts);if(!isNaN(d))out.push(`<span class="pill gold">${d>new Date()?"يبدأ ":"بدأ "}${d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"})}</span>`)}
+  return out.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${out.join("")}</div>`:""
+}
+function courseCard(c){return `<a class="card course" href="#/course/${c.id}"><div class="thumb">E</div><span class="pill gold">${esc(c.grade||"")}</span><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p>${priceBadge(c)}<span class="btn sm dark">ادخل الكورس</span></a>`}
+
+async function courses(){
+  let cs=await DB.courses();const subj=decodeURIComponent((location.hash.split("?s=")[1]||""));const subs=[...new Set(cs.map(c=>c.subject).filter(Boolean))];if(subj)cs=cs.filter(c=>c.subject===subj);
+  shell(`<main class="page"><div class="wrap"><h1 class="pt">الكورسات</h1><div class="crumb">اختار الكورس اللي عايزه</div>${demoNote()}${subs.length>1?`<div class="tabs"><a href="#/courses" class="${subj?"":"on"}">الكل</a>${subs.map(x=>`<a href="#/courses?s=${encodeURIComponent(x)}" class="${x===subj?"on":""}">${esc(x)}</a>`).join("")}</div>`:""}
+  <div class="grid g3">${cs.map(courseCard).join("")||`<div class="empty-state">لسه مفيش كورسات.</div>`}</div></div></main>${footer()}`,"courses");
+}
+
+async function course(id){
+  const c=await DB.course(id); if(!c) return notFound();
+  const ls=await DB.lessons(id); const en=me?await DB.enrolled(me.id,id):false;
+  const pr=me?await DB.progress(me.id):[]; const qs=await DB.quizzesForCourse(id);const hws=await DB.homeworkFor(id);
+  const can=l=>en||l.free||DB.isTeacher();
+  const doneN=ls.filter(l=>pr.some(p=>p.lesson_id===l.id)).length;
+  shell(`<main class="page"><div class="wrap"><div class="crumb"><a href="#/courses">الكورسات</a> / ${esc(c.title)}</div>
+   <h1 class="pt">${esc(c.title)}</h1><p style="color:var(--mute);margin-bottom:8px">${esc(c.desc)}</p>${priceBadge(c)}
+   ${me&&en?`<div class="card" style="margin-bottom:16px"><div class="row"><b>تقدمك</b><span class="sp"></span><span class="mini">${doneN} من ${ls.length} درس</span></div><div class="bar" style="margin-top:8px"><i style="width:${ls.length?Math.round(doneN/ls.length*100):0}%"></i></div></div>`:""}
+   ${me&&en&&ls.length&&doneN===ls.length?`<div class="card" style="margin-bottom:16px;border-color:var(--ok)"><div class="row"><b>🎓 مبروك! خلصت الكورس</b><span class="sp"></span><a class="btn sm" href="#/certificate/${id}">احصل على الشهادة</a></div></div>`:""}
+   ${!en&&!DB.isTeacher()?`<div class="card" style="margin-bottom:16px;border-color:var(--gold)"><h3>فعّل الكورس بكود الاشتراك</h3>
+     ${me?`<form id="rf" class="row" style="margin-top:10px"><input class="inp sp" id="code" dir="ltr" placeholder="XXXX-XXXX" style="text-transform:uppercase;min-width:160px"><button class="btn">تفعيل</button></form><div id="rm"></div>`
+     :`<p class="mini" style="margin:6px 0 10px">سجل دخول الأول علشان تفعّل الكود. أول درس مجاني للتجربة.</p><a class="btn" href="#/login">تسجيل الدخول</a>`}</div>`:""}
+   <div class="lesson-list">${ls.map((l,i)=>{const d=pr.some(p=>p.lesson_id===l.id);return `<a class="lrow ${d?"done":""}" href="${can(l)?"#/lesson/"+l.id:"javascript:void 0"}" data-lock="${can(l)?0:1}"><span class="n">${d?"✓":i+1}</span><span class="t">${esc(l.title)}</span>${l.free&&!en?`<span class="pill ok">مجاني</span>`:""}${can(l)?"":`<span class="lock">🔒</span>`}</a>`}).join("")||`<div class="empty-state">الدروس لسه هتتضاف.</div>`}</div>
+   ${qs.length?`<h2 style="margin:26px 0 10px;font-size:22px">الكويزات</h2><div class="lesson-list">${qs.map(q=>`<a class="lrow" href="${en||DB.isTeacher()?"#/quiz/"+q.id:"javascript:void 0"}" data-lock="${en||DB.isTeacher()?0:1}"><span class="n">?</span><span class="t">${esc(q.title)}</span><span class="pill">${q.questions.length} أسئلة</span>${en||DB.isTeacher()?"":`<span class="lock">🔒</span>`}</a>`).join("")}</div>`:""}
+${hws.length&&(en||DB.isTeacher())?`<h2 style="margin:26px 0 10px;font-size:22px">الواجبات</h2><div class="lesson-list">${hws.map(h=>`<a class="lrow" href="#/homework/${h.id}"><span class="n">📝</span><span class="t">${esc(h.title)}</span>${h.due?`<span class="pill gold">آخر ميعاد ${esc(h.due)}</span>`:""}</a>`).join("")}</div>`:""}
+  </div></main>${footer()}`,"courses");
+  document.querySelectorAll('[data-lock="1"]').forEach(a=>a.onclick=()=>toast("فعّل الكورس بالكود الأول 🔒"));
+  const rf=document.getElementById("rf"); if(rf) rf.onsubmit=async e=>{e.preventDefault();try{await DB.redeem(me.id,document.getElementById("code").value);toast("تم تفعيل الكورس ✅");course(id)}catch(x){document.getElementById("rm").innerHTML=`<div class="err">${esc(x)}</div>`}};
+}
+
+async function lesson(id){
+  const l=await DB.lesson(id); if(!l) return notFound();
+  const c=await DB.course(l.course_id); const en=me?await DB.enrolled(me.id,c.id):false;
+  if(!(en||l.free||DB.isTeacher())){toast("الدرس ده محتاج تفعيل الكورس");location.hash="#/course/"+c.id;return}
+  const ls=await DB.lessons(c.id); const i=ls.findIndex(x=>x.id===l.id);
+  const pr=me?await DB.progress(me.id):[]; const done=pr.some(p=>p.lesson_id===l.id);
+  const qs=(await DB.quizzesForCourse(c.id)).filter(q=>q.lesson_id===l.id);
+  const mq=me?await DB.myQuestions(me.id,l.id):[]; const v=ytId(l.video),dv=driveId(l.video);if(me&&en)DB.logActivity(me.id,l.id);
+  shell(`<main class="page"><div class="wrap"><div class="crumb"><a href="#/courses">الكورسات</a> / <a href="#/course/${c.id}">${esc(c.title)}</a></div>
+   <h1 class="pt">${esc(l.title)}</h1>
+   <div class="player ${v||dv?"":"empty"}">${dv?`<iframe src="https://drive.google.com/file/d/${dv}/preview" allow="autoplay;fullscreen" allowfullscreen loading="lazy" title="${esc(l.title)}"></iframe>`:v?`<iframe src="https://www.youtube-nocookie.com/embed/${v}?rel=0&modestbranding=1" allow="accelerometer;encrypted-media;picture-in-picture;fullscreen" allowfullscreen loading="lazy" title="${esc(l.title)}"></iframe>`:"الفيديو هيتضاف قريب 🎬"}${(v||dv)&&me?`<div class="wm">${esc(me.phone)}</div>`:""}</div>
+   <div class="row" style="margin:16px 0">
+     ${me?`<button class="btn ${done?"light":""}" id="dn">${done?"✓ خلصت الدرس (إلغاء)":"علّم إنك خلصت الدرس"}</button>`:`<a class="btn" href="#/login">سجل دخول لحفظ تقدمك</a>`}
+     ${safeUrl(l.pdf_url)?`<a class="btn dark" href="${esc(safeUrl(l.pdf_url))}" target="_blank" rel="noopener">📄 حمّل الملف PDF</a>`:""}
+     ${qs.map(q=>`<a class="btn ghost" href="#/quiz/${q.id}">✅ ${esc(q.title)}</a>`).join("")}
+   </div>
+   ${l.notes?`<div class="card" style="margin-bottom:16px"><h3 style="margin-bottom:6px">ملاحظات الدرس</h3><p style="white-space:pre-wrap">${esc(l.notes)}</p></div>`:""}
+   <div class="row" style="margin-bottom:20px">${i>0?`<a class="btn sm ghost" href="#/lesson/${ls[i-1].id}">→ الدرس السابق</a>`:""}<span class="sp"></span>${i<ls.length-1?`<a class="btn sm ghost" href="#/lesson/${ls[i+1].id}">الدرس التالي ←</a>`:""}</div>
+   <div class="card"><h3 style="margin-bottom:8px">❓ اسأل المدرس عن الدرس</h3>
+    ${me?`<form id="qf"><textarea class="inp" id="qt" placeholder="اكتب سؤالك هنا..." required></textarea><button class="btn" style="margin-top:10px">ابعت السؤال</button></form>`:`<p class="mini">سجل دخول علشان تبعت سؤال.</p>`}
+    <div style="margin-top:14px">${mq.map(q=>`<div class="q-item"><b>سؤالك:</b> ${esc(q.text)}${q.answer?`<div class="a"><b>رد المدرس:</b> ${esc(q.answer)}</div>`:`<div class="mini" style="margin-top:6px">⏳ في انتظار الرد</div>`}</div>`).join("")}</div></div>
+  </div></main>${footer()}`,"courses");
+  const dn=document.getElementById("dn"); if(dn) dn.onclick=async()=>{await DB.setDone(me.id,l.id,!done);toast(done?"اتلغى":"برافو! خلصت الدرس 🎉");lesson(id)};
+  const qf=document.getElementById("qf"); if(qf) qf.onsubmit=async e=>{e.preventDefault();await DB.ask(me.id,l.id,document.getElementById("qt").value.trim());toast("اتبعت السؤال ✅");lesson(id)};
+}
+
+async function quiz(id){
+  const q=await DB.quiz(id); if(!q) return notFound();
+  const en=me?await DB.enrolled(me.id,q.course_id):false;
+  if(!(en||DB.isTeacher())){location.hash="#/course/"+q.course_id;return}
+  if(!DB.isTeacher()){const now=Date.now(),o=q.opens_at?new Date(q.opens_at).getTime():0,cl=q.closes_at?new Date(q.closes_at).getTime():0;
+    if((o&&now<o)||(cl&&now>cl)){shell(`<main class="page"><div class="wrap" style="max-width:720px"><div class="crumb"><a href="#/course/${q.course_id}">رجوع للكورس</a></div><h1 class="pt">${esc(q.title)}</h1><div class="card" style="text-align:center">${o&&now<o?`⏳ الكويز هيتفتح ${fdate(o)}`:`🔒 الكويز اتقفل ${fdate(cl)}`}</div></div></main>${footer()}`,"courses");return}}
+  const ans=new Array(q.questions.length).fill(-1);let sub=false;let left=(q.minutes||0)*60,tm=null;
+  const render=()=>{
+    const score=sub?q.questions.reduce((s,x,i)=>s+(ans[i]===x.answer?1:0),0):0;
+    shell(`<main class="page"><div class="wrap" style="max-width:720px"><div class="crumb"><a href="#/course/${q.course_id}">رجوع للكورس</a></div><h1 class="pt">${esc(q.title)}</h1>
+    ${!sub&&left>0?`<div class="card" id="tmr" style="text-align:center;margin:10px 0;position:sticky;top:64px;z-index:5"><b>⏱ الوقت المتبقي: <span id="tl">${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}</span></b></div>`:""}
+    ${sub?`<div class="card" style="text-align:center;margin:14px 0"><div class="score">${score} / ${q.questions.length}</div><p>${score===q.questions.length?"ممتاز! 🌟":score>=q.questions.length/2?"كويس، راجع الغلطات 💪":"محتاج مراجعة، شوف الدرس تاني 📖"}</p><div class="bar" style="margin-top:10px"><i style="width:${Math.round(score/q.questions.length*100)}%"></i></div></div>`:""}
+    ${q.questions.map((x,i)=>`<div class="card quiz-q"><h4>${i+1}. ${esc(x.q)}</h4>${x.options.map((o,j)=>`<button class="opt ${sub?(j===x.answer?"right":ans[i]===j?"wrong":""):ans[i]===j?"sel":""}" data-i="${i}" data-j="${j}" ${sub?"disabled":""}>${esc(o)}</button>`).join("")}</div>`).join("")}
+    ${sub?`<div class="row"><button class="btn" id="again">إعادة الكويز</button><a class="btn ghost" href="#/course/${q.course_id}">رجوع</a></div>`:`<button class="btn" id="sub">إنهاء وتصحيح</button>`}
+    </div></main>${footer()}`,"courses");
+    document.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{ans[+b.dataset.i]=+b.dataset.j;render()});
+    const finish=async()=>{clearInterval(tm);sub=true;if(me)await DB.submitAttempt(me.id,q.id,q.questions.reduce((t,x,i)=>t+(ans[i]===x.answer?1:0),0),q.questions.length);render();window.scrollTo(0,0)};
+    const s=document.getElementById("sub"); if(s) s.onclick=()=>{if(ans.includes(-1)){toast("جاوب على كل الأسئلة الأول");return}finish()};
+    if(!sub&&left>0&&!tm){tm=setInterval(()=>{left--;const e=document.getElementById("tl");if(!e){clearInterval(tm);tm=null;return}e.textContent=Math.floor(left/60)+":"+String(left%60).padStart(2,"0");if(left<=0){toast("انتهى الوقت");finish()}},1000)}
+    const a=document.getElementById("again"); if(a) a.onclick=()=>{ans.fill(-1);sub=false;left=(q.minutes||0)*60;tm=null;render()};
+  };render();
+}
+
+async function authPage(mode){
+  const su=mode==="signup";
+  shell(`<main class="page"><div class="wrap"><div class="form card"><h1 class="pt" style="text-align:center">${su?"إنشاء حساب":"تسجيل الدخول"}</h1><p class="crumb" style="text-align:center">${su?"سجل ببياناتك وابدأ المذاكرة":"أهلاً بيك تاني"}</p>${demoNote()}
+   <form id="af">${su?`<label class="f">الاسم الثلاثي</label><input class="inp" id="nm" autocomplete="name" required>`:""}
+   <label class="f">رقم الموبايل</label><input class="inp" id="ph" inputmode="numeric" autocomplete="tel" dir="ltr" placeholder="01xxxxxxxxx" required>
+   <label class="f">الباسورد</label><input class="inp" id="pw" type="password" autocomplete="${su?"new-password":"current-password"}" dir="ltr" required>
+   <div id="em"></div><button class="btn" style="width:100%;margin-top:14px">${su?"إنشاء الحساب":"دخول"}</button></form>
+   <p style="text-align:center;margin-top:16px" class="mini">${su?`عندك حساب؟ <a href="#/login" style="color:var(--navy2);font-weight:700">سجل دخول</a>`:`معندكش حساب؟ <a href="#/signup" style="color:var(--navy2);font-weight:700">سجل الآن</a>`}<br><a href="#/teacher-login" style="color:var(--mute)">دخول المدرس</a></p></div></div></main>`,"me");
+  document.getElementById("af").onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector("button");b.disabled=true;
+    try{await (su?DB.signup({name:document.getElementById("nm").value,phone:document.getElementById("ph").value,password:document.getElementById("pw").value}):DB.login({phone:document.getElementById("ph").value,password:document.getElementById("pw").value}));await refreshMe();toast("أهلاً بيك 👋");location.hash="#/courses"}
+    catch(x){document.getElementById("em").innerHTML=`<div class="err">${esc(x)}</div>`;b.disabled=false}};
+}
+async function teacherLogin(){
+  shell(`<main class="page"><div class="wrap"><div class="form card"><h1 class="pt" style="text-align:center">دخول المدرس</h1>${demoNote()}
+  <form id="tf"><label class="f">الباسورد</label><input class="inp" id="tp" type="password" dir="ltr" required><div id="em"></div><button class="btn" style="width:100%;margin-top:14px">دخول</button></form></div></div></main>`,"me");
+  document.getElementById("tf").onsubmit=async e=>{e.preventDefault();try{await DB.teacherLogin(document.getElementById("tp").value);me=null;location.hash="#/teacher"}catch(x){document.getElementById("em").innerHTML=`<div class="err">${esc(x)}</div>`}};
+}
+
+async function mePage(){
+  if(!me){location.hash="#/login";return}
+  const [cs,pr,at]=await Promise.all([DB.courses(),DB.progress(me.id),DB.attempts(me.id)]);
+  const en=[];for(const c of cs) if(await DB.enrolled(me.id,c.id)) en.push(c);
+  const link=location.origin+location.pathname+"#/parent/"+me.parent_token;
+  shell(`<main class="page"><div class="wrap"><h1 class="pt">أهلاً ${esc(me.name.split(" ")[0])} 👋</h1><div class="crumb">${esc(me.phone)}</div>
+   <div class="grid g3" style="margin-bottom:18px"><div class="card stat"><b>${en.length}</b><span>كورسات مفعّلة</span></div><div class="card stat"><b>${pr.length}</b><span>دروس خلصتها</span></div><div class="card stat"><b>${at.length}</b><span>كويزات حليتها</span></div></div>
+   <div class="card" style="margin-bottom:18px"><h3>كورساتي</h3><div class="lesson-list" style="margin-top:10px">${en.map(c=>`<a class="lrow" href="#/course/${c.id}"><span class="n">E</span><span class="t">${esc(c.title)}</span></a>`).join("")||`<p class="mini">لسه مفعلتش كورس. افتح كورس واكتب كود الاشتراك.</p>`}</div></div>
+   <div class="card" style="margin-bottom:18px"><h3>👨‍👩‍👦 لينك ولي الأمر</h3><p class="mini" style="margin:4px 0 10px">ابعت اللينك ده لولي أمرك يتابع تقدمك ودرجاتك (بدون باسورد).</p><input class="inp" id="pl" readonly dir="ltr" value="${esc(link)}"><div class="row" style="margin-top:10px"><button class="btn sm" id="cp">نسخ اللينك</button><a class="btn sm dark" target="_blank" rel="noopener" href="${wa("","تقرير متابعة "+me.name+" على "+C.BRAND+": "+link)}">إرسال لولي الأمر على واتساب</a></div></div>
+   <div class="card"><h3>آخر الكويزات</h3>${at.slice(-5).reverse().map(a=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${fdate(a.at)}</span><span class="sp"></span><b>${a.score}/${a.total}</b></div>`).join("")||`<p class="mini">لسه مفيش.</p>`}</div>
+  </div></main>${footer()}`,"me");
+  document.getElementById("cp").onclick=()=>{const i=document.getElementById("pl");i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand("copy")}toast("تم النسخ ✅")};
+}
+
+async function parent(token){
+  const r=await DB.parentReport(token);
+  if(!r) return shell(`<main class="page"><div class="wrap"><div class="card empty-state">اللينك غير صحيح أو انتهى.</div></div></main>`,"");
+  const rows=r.attempts.slice().reverse();
+  shell(`<main class="page"><div class="wrap"><h1 class="pt">تقرير الطالب: ${esc(r.student.name)}</h1><div class="crumb">${esc(C.BRAND)} - تقرير متابعة لولي الأمر</div>
+  ${r.courses.filter(c=>r.enrollments.some(e=>e.course_id===c.id)).map(c=>{const ls=r.lessons.filter(l=>l.course_id===c.id);const d=ls.filter(l=>r.progress.some(p=>p.lesson_id===l.id)).length;
+    return `<div class="card" style="margin-bottom:14px"><div class="row"><b>${esc(c.title)}</b><span class="sp"></span><span class="pill ok">${d} / ${ls.length} درس</span></div><div class="bar" style="margin-top:10px"><i style="width:${ls.length?Math.round(d/ls.length*100):0}%"></i></div></div>`}).join("")||`<div class="card empty-state">الطالب لسه مفعّلش أي كورس.</div>`}
+  ${r.activity&&r.activity.length?`<div class="card" style="margin-bottom:14px"><b>آخر نشاط:</b> ${fdate(Math.max(...r.activity.map(x=>x.at)))} <span class="mini">(عدد مرات فتح الدروس: ${r.activity.length})</span></div>`:""}
+  ${r.submissions&&r.submissions.length?`<div class="card" style="margin-bottom:14px"><h3>الواجبات</h3>${r.submissions.map(x=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(x.hw||"")}</span><span class="sp"></span><b>${esc(x.grade||"لسه بدون تقدير")}</b></div>`).join("")}</div>`:""}
+  <div class="card"><h3 style="margin-bottom:8px">درجات الكويزات</h3>${rows.length?`<table class="t"><tr><th>التاريخ</th><th>الكويز</th><th>الدرجة</th></tr>${rows.map(a=>{const q=r.quizzes.find(x=>x.id===a.quiz_id);return `<tr><td>${fdate(a.at)}</td><td>${esc(q?q.title:"-")}</td><td><b>${a.score}/${a.total}</b></td></tr>`}).join("")}</table>`:`<p class="mini">لسه مفيش كويزات.</p>`}</div>
+  </div></main>${footer()}`,"");
+}
+
+// ---------- لوحة المدرس ----------
+async function teacher(tab,arg){
+  if(!DB.isTeacher()){location.hash="#/teacher-login";return}
+  tab=tab||"home";
+  const tabs=[["home","نظرة عامة"],["courses","الكورسات والدروس"],["quizzes","الكويزات"],["codes","أكواد الاشتراك"],["students","الطلاب"],["questions","أسئلة الطلاب"],["announce","الإعلانات"],["homework","الواجبات"],["settings","الهوية والإعدادات"]];
+  const head=`<main class="page"><div class="wrap"><h1 class="pt">لوحة تحكم المدرس</h1>${demoNote()}<div class="tabs">${tabs.map(t=>`<a href="#/teacher/${t[0]}" class="${tab===t[0]?"on":""}">${t[1]}</a>`).join("")}</div>`;
+  let body="";
+  const cs=await DB.courses();
+  if(tab==="home"){
+    const [st,qs,codes]=await Promise.all([DB.t_students(),DB.t_questions(),DB.t_codes()]);
+    body=`<div class="grid g3"><div class="card stat"><b>${st.length}</b><span>طالب مسجل</span></div><div class="card stat"><b>${qs.filter(q=>!q.answer).length}</b><span>أسئلة محتاجة رد</span></div><div class="card stat"><b>${codes.filter(c=>!c.used_by).length}</b><span>أكواد متاحة</span></div></div>
+    <div class="card" style="margin-top:16px"><h3>ابدأ من هنا</h3><ol style="padding-inline-start:22px;margin-top:8px;line-height:2"><li>ادخل "الكورسات والدروس" وضيف دروس (لينك يوتيوب Unlisted + ملف PDF).</li><li>اعمل كويز من "الكويزات".</li><li>اطلع أكواد من "أكواد الاشتراك" وادي كل طالب كود بعد ما يدفع.</li><li>رد على أسئلة الطلاب من "أسئلة الطلاب".</li></ol></div>
+    ${DB.demo?`<div class="row" style="margin-top:16px"><button class="btn sm red" id="rs">إعادة ضبط بيانات التجربة</button></div>`:""}`;
+  }
+  if(tab==="courses"){
+    if(arg){const c=cs.find(x=>x.id===arg);const ls=await DB.lessons(arg);
+      body=`<div class="crumb"><a href="#/teacher/courses">كل الكورسات</a> / ${esc(c.title)}</div>
+      <div class="card" style="margin-bottom:16px"><h3>بيانات الكورس</h3><form id="cf"><label class="f">اسم الكورس</label><input class="inp" id="ct" value="${esc(c.title)}" required><label class="f">السعر (نص يظهر للطلاب، مثال: 300 جنيه للترم)</label><input class="inp" id="cpr" value="${esc(c.price||"")}"><label class="f">السعر القديم (اختياري، بيظهر متشطب)</label><input class="inp" id="cpo" value="${esc(c.old_price||"")}"><label class="f">الشهر / الباقة (مثال: الشهر الأول)</label><input class="inp" id="cmo" value="${esc(c.month||"")}"><label class="f">تاريخ بداية الكورس (اختياري)</label><input class="inp" id="cst" type="date" value="${esc(c.starts||"")}"><label class="f"><input type="checkbox" id="cfr" ${c.is_free?"checked":""}> كورس مجاني (أي طالب مسجل يفتحه من غير كود)</label><label class="f">المادة</label><input class="inp" id="cs" list="sbj" value="${esc(c.subject||"")}"><datalist id="sbj">${(C.SUBJECTS||[]).map(x=>`<option value="${esc(x)}">`).join("")}</datalist><label class="f">وصف</label><textarea class="inp" id="cd">${esc(c.desc)}</textarea><div class="row" style="margin-top:12px"><button class="btn sm">حفظ</button><button type="button" class="btn sm red" id="cdel">حذف الكورس</button></div></form></div>
+      <div class="row" style="margin-bottom:10px"><h3>الدروس (${ls.length})</h3><span class="sp"></span><button class="btn sm" id="nl">+ درس جديد</button></div>
+      <div id="lf"></div>
+      <div class="lesson-list">${ls.map(l=>`<div class="lrow"><span class="n">${l.ord}</span><span class="t">${esc(l.title)}${l.free?` <span class="pill ok">مجاني</span>`:""}</span><button class="btn sm ghost" data-e="${l.id}">تعديل</button></div>`).join("")}</div>`;
+    } else body=`<div class="row" style="margin-bottom:12px"><h3>الكورسات</h3><span class="sp"></span><button class="btn sm" id="nc">+ كورس جديد</button></div><div class="lesson-list">${cs.map(c=>`<a class="lrow" href="#/teacher/courses/${c.id}"><span class="n">E</span><span class="t">${esc(c.title)}</span><span class="mini">تعديل ←</span></a>`).join("")}</div>`;
+  }
+  if(tab==="quizzes"){
+    const qz=[];for(const c of cs) qz.push(...await DB.quizzesForCourse(c.id));
+    if(arg){const q=arg==="new"?{questions:[{q:"",options:["","","",""],answer:0}],course_id:cs[0]&&cs[0].id,title:""}:qz.find(x=>x.id===arg);const ls=q.course_id?await DB.lessons(q.course_id):[];
+      body=`<div class="crumb"><a href="#/teacher/quizzes">كل الكويزات</a></div><form id="qzf" class="card"><label class="f">اسم الكويز</label><input class="inp" id="qn" value="${esc(q.title)}" required>
+      <label class="f">مدة الكويز بالدقائق (0 = بدون وقت)</label><input class="inp" id="qm" type="number" min="0" max="180" value="${q.minutes||0}"><label class="f">يفتح في (اختياري)</label><input class="inp" id="qo" type="datetime-local" value="${esc(q.opens_at||"")}"><label class="f">يقفل في (اختياري، مثال: متاح 48 ساعة)</label><input class="inp" id="qx" type="datetime-local" value="${esc(q.closes_at||"")}"><label class="f">الكورس</label><select class="inp" id="qc">${cs.map(c=>`<option value="${c.id}" ${c.id===q.course_id?"selected":""}>${esc(c.title)}</option>`).join("")}</select>
+      <label class="f">مربوط بدرس (اختياري)</label><select class="inp" id="ql"><option value="">بدون</option>${ls.map(l=>`<option value="${l.id}" ${l.id===q.lesson_id?"selected":""}>${esc(l.title)}</option>`).join("")}</select>
+      <div id="qs">${q.questions.map(qq=>qRow(qq)).join("")}</div><div class="row" style="margin-top:12px"><button type="button" class="btn sm ghost" id="aq">+ سؤال</button><button class="btn sm">حفظ الكويز</button>${q.id?`<button type="button" class="btn sm red" id="dq">حذف</button>`:""}</div></form>`;
+      window._quiz=q;
+    } else body=`<div class="row" style="margin-bottom:12px"><h3>الكويزات</h3><span class="sp"></span><a class="btn sm" href="#/teacher/quizzes/new">+ كويز جديد</a></div><div class="lesson-list">${qz.map(q=>`<a class="lrow" href="#/teacher/quizzes/${q.id}"><span class="n">?</span><span class="t">${esc(q.title)}</span><span class="pill">${q.questions.length} أسئلة</span></a>`).join("")||`<div class="empty-state">مفيش كويزات.</div>`}</div>`;
+  }
+  if(tab==="codes"){
+    const codes=await DB.t_codes();
+    body=`<div class="card" style="margin-bottom:16px"><h3>اطلع أكواد جديدة</h3><form id="kf" class="row" style="margin-top:10px"><select class="inp sp" id="kc">${cs.map(c=>`<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select><input class="inp" id="kn" type="number" min="1" max="100" value="5" style="width:100px"><button class="btn">إنشاء</button></form></div>
+    <div class="scroll-x"><table class="t"><tr><th>الكود</th><th>الكورس</th><th>الحالة</th></tr>${codes.slice().reverse().map(k=>`<tr><td><span class="codebox">${k.code}</span></td><td>${esc((cs.find(c=>c.id===k.course_id)||{}).title||"")}</td><td>${k.used_by?`<span class="pill bad">مستخدم</span>`:`<span class="pill ok">متاح</span>`}</td></tr>`).join("")||`<tr><td colspan="3" class="empty-state">لسه مفيش أكواد.</td></tr>`}</table></div>
+    <div class="row" style="margin-top:12px"><button class="btn sm ghost" id="cpa">نسخ الأكواد المتاحة</button></div>`;
+  }
+  if(tab==="students"){
+    const st=await DB.t_students();
+    body=`<div class="scroll-x"><table class="t"><tr><th>الاسم</th><th>الموبايل</th><th>دروس خلصها</th><th>متوسط الكويزات</th><th>واتساب</th></tr>${st.map(s=>{const a=s.attempts;const avg=a.length?Math.round(a.reduce((t,x)=>t+x.score/x.total,0)/a.length*100)+"%":"-";return `<tr><td>${esc(s.name)}</td><td dir="ltr">${esc(s.phone)}</td><td>${s.done}</td><td>${avg}</td><td><a class="btn sm" target="_blank" rel="noopener" href="${wa(intl(s.phone),"أهلاً "+s.name+"، معاك "+C.TEACHER_NAME+" من "+C.BRAND)}">💬</a></td></tr>`}).join("")||`<tr><td colspan="5" class="empty-state">مفيش طلاب لسه.</td></tr>`}</table></div>`;
+  }
+  if(tab==="questions"){
+    const qs=(await DB.t_questions()).slice().reverse();
+    body=qs.map(q=>`<div class="q-item"><div class="mini">${esc(q.student||"")} - ${esc(q.lesson||"")} - ${fdate(q.at)}</div><p style="margin:6px 0">${esc(q.text)}</p>${q.answer?`<div class="a">${esc(q.answer)}</div>`:`<form data-a="${q.id}" class="row"><input class="inp sp" placeholder="اكتب ردك..." required><button class="btn sm">رد</button></form>`}</div>`).join("")||`<div class="empty-state">مفيش أسئلة.</div>`;
+  }
+  if(window.XT&&XT[tab]) body=await XT[tab](arg,cs);
+  shell(head+body+`</div></main>`,"teacher");
+  wireTeacher(tab,arg,cs);
+  if(window.XT&&XT.wire) XT.wire(tab,arg,cs);
+}
+const qRow=q=>`<div class="card qrow" style="margin-top:12px;background:#fafbfe"><input class="inp qq" placeholder="نص السؤال" value="${esc(q.q)}" dir="ltr" required>${q.options.map((o,j)=>`<div class="row" style="margin-top:6px"><input type="radio" name="r${Math.random().toString(36).slice(2,6)}" class="rad" ${q.answer===j?"checked":""} data-j="${j}"><input class="inp sp qo" dir="ltr" placeholder="اختيار ${j+1}" value="${esc(o)}" required></div>`).join("")}<div class="mini" style="margin-top:6px">علّم الدايرة جنب الإجابة الصح</div><button type="button" class="btn sm red rmq" style="margin-top:6px">حذف السؤال</button></div>`;
+function wireTeacher(tab,arg,cs){
+  const $=id=>document.getElementById(id);
+  const rs=$("rs"); if(rs) rs.onclick=async()=>{if(confirm("متأكد؟ هيمسح كل بيانات التجربة")){await DB.t_resetDemo();toast("تم");teacher("home")}};
+  const nc=$("nc"); if(nc) nc.onclick=async()=>{const c=await DB.t_saveCourse({title:"كورس جديد",desc:"",grade:C.GRADE,subject:(C.SUBJECTS||[""])[0]});location.hash="#/teacher/courses/"+c.id};
+  const cf=$("cf"); if(cf){cf.onsubmit=async e=>{e.preventDefault();await DB.t_saveCourse({id:arg,title:$("ct").value,desc:$("cd").value,subject:$("cs").value,price:$("cpr").value,old_price:$("cpo").value,month:$("cmo").value,starts:$("cst").value,is_free:$("cfr").checked});toast("تم الحفظ ✅")};
+    $("cdel").onclick=async()=>{if(confirm("حذف الكورس وكل دروسه؟")){await DB.t_delCourse(arg);location.hash="#/teacher/courses"}};
+    const form=async l=>{ $("lf").innerHTML=`<form id="lform" class="card" style="margin-bottom:14px"><h3>${l.id?"تعديل الدرس":"درس جديد"}</h3><label class="f">عنوان الدرس</label><input class="inp" id="lt" value="${esc(l.title||"")}" required><label class="f">لينك فيديو يوتيوب (Unlisted)</label><input class="inp" id="lv" dir="ltr" value="${esc(l.video||"")}" placeholder="https://youtu.be/..."><label class="f">لينك ملف PDF (Google Drive أو غيره)</label><input class="inp" id="lp" dir="ltr" value="${esc(l.pdf_url||"")}"><label class="f">ملاحظات</label><textarea class="inp" id="ln">${esc(l.notes||"")}</textarea><label class="f"><input type="checkbox" id="lfree" ${l.free?"checked":""}> درس مجاني للتجربة</label><div class="row" style="margin-top:12px"><button class="btn sm">حفظ</button>${l.id?`<button type="button" class="btn sm red" id="ld">حذف</button>`:""}</div></form>`;
+      $("lform").onsubmit=async e=>{e.preventDefault();await DB.t_saveLesson({...l,course_id:arg,title:$("lt").value,video:$("lv").value,pdf_url:$("lp").value,notes:$("ln").value,free:$("lfree").checked});toast("تم ✅");teacher("courses",arg)};
+      const ld=$("ld"); if(ld) ld.onclick=async()=>{if(confirm("حذف الدرس؟")){await DB.t_delLesson(l.id);teacher("courses",arg)}};
+      $("lf").scrollIntoView({behavior:"smooth"})};
+    $("nl").onclick=()=>form({});
+    document.querySelectorAll("[data-e]").forEach(b=>b.onclick=async()=>form(await DB.lesson(b.dataset.e)));
+  }
+  const qzf=$("qzf"); if(qzf){
+    const q=window._quiz;
+    const bind=()=>document.querySelectorAll(".rmq").forEach(b=>b.onclick=()=>{if(document.querySelectorAll(".qrow").length>1)b.closest(".qrow").remove()});bind();
+    $("aq").onclick=()=>{$("qs").insertAdjacentHTML("beforeend",qRow({q:"",options:["","","",""],answer:0}));bind()};
+    $("qc").onchange=async e=>{const ls=await DB.lessons(e.target.value);$("ql").innerHTML=`<option value="">بدون</option>`+ls.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join("")};
+    qzf.onsubmit=async e=>{e.preventDefault();const qs=[...document.querySelectorAll(".qrow")].map(r=>({q:r.querySelector(".qq").value,options:[...r.querySelectorAll(".qo")].map(i=>i.value),answer:Math.max(0,[...r.querySelectorAll(".rad")].findIndex(x=>x.checked))}));
+      await DB.t_saveQuiz({id:q.id,course_id:$("qc").value,lesson_id:$("ql").value||null,title:$("qn").value,minutes:+$("qm").value||0,opens_at:$("qo").value,closes_at:$("qx").value,questions:qs});toast("تم حفظ الكويز ✅");location.hash="#/teacher/quizzes"};
+    const dq=$("dq"); if(dq) dq.onclick=async()=>{if(confirm("حذف الكويز؟")){await DB.t_delQuiz(q.id);location.hash="#/teacher/quizzes"}};
+  }
+  const kf=$("kf"); if(kf) kf.onsubmit=async e=>{e.preventDefault();await DB.t_makeCodes($("kc").value,Math.min(100,+$("kn").value||1));toast("تم إنشاء الأكواد ✅");teacher("codes")};
+  const cpa=$("cpa"); if(cpa) cpa.onclick=async()=>{const t=(await DB.t_codes()).filter(k=>!k.used_by).map(k=>k.code).join("\n");try{await navigator.clipboard.writeText(t);toast("تم نسخ الأكواد المتاحة")}catch(e){toast("النسخ مش متاح")}};
+  document.querySelectorAll("[data-a]").forEach(f=>f.onsubmit=async e=>{e.preventDefault();await DB.t_answer(f.dataset.a,f.querySelector("input").value);toast("تم الرد ✅");teacher("questions")});
+}
+
+function notFound(){shell(`<main class="page"><div class="wrap"><div class="card empty-state"><h2>الصفحة مش موجودة</h2><br><a class="btn" href="#/">الرئيسية</a></div></div></main>`,"")}
+
+async function route(){
+  Object.assign(C,BASE,await DB.settings());applyTheme();
+  const h=location.hash.replace(/^#\/?/,"").split("/");const [p,a,b]=h;
+  await refreshMe();
+  try{
+    if(!p) return home();
+    if(p.split("?")[0]==="courses") return courses();
+    if(p==="course") return course(a);
+    if(p==="lesson") return lesson(a);
+    if(p==="quiz") return quiz(a);
+    if(p==="login") return authPage("login");
+    if(p==="signup") return authPage("signup");
+    if(p==="teacher-login") return teacherLogin();
+    if(p==="me") return mePage();
+    if(p==="parent") return parent(a);
+    if(p==="plan") return plan();
+    if(p==="leaderboard") return XP.leaderboard();
+    if(p==="certificate") return XP.certificate(a);
+    if(p==="homework") return XP.homework(a);
+    if(p==="teacher") return teacher(a,b);
+    notFound();
+  }catch(e){console.error(e);shell(`<main class="page"><div class="wrap"><div class="err">حصل خطأ، جرب تاني.</div></div></main>`,"")}
+}
+window.addEventListener("hashchange",route);
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+
