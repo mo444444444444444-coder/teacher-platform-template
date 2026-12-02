@@ -1,0 +1,43 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مولّد إعدادات المنصة</title>
+<style>body{font-family:system-ui,Tahoma,sans-serif;background:#0b1020;color:#eee;margin:0;padding:20px}main{max-width:760px;margin:auto}label{display:block;margin:12px 0 4px;font-size:14px}input,textarea{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #334;background:#141a30;color:#fff;font:inherit}button{margin-top:16px;padding:12px 20px;border:0;border-radius:10px;background:#e8b84a;color:#111;font-weight:700;cursor:pointer}pre{background:#05070f;padding:14px;border-radius:10px;direction:ltr;text-align:left;white-space:pre-wrap;overflow:auto}.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}.n{color:#9ab;font-size:13px}</style></head><body><main>
+<h1>مولّد ملف الإعدادات</h1><p class="n">املا البيانات، اضغط توليد، وانسخ الناتج كله مكان محتوى js/config.js. الصفحة دي بتشتغل على جهازك فقط ومفيش بيانات بتتبعت لأي مكان.</p>
+<div class="g"><div><label>اسم المنصة</label><input id="brand"></div><div><label>اسم المدرس</label><input id="teacher"></div>
+<div><label>المادة (افصل بفاصلة)</label><input id="subj"></div><div><label>الصف / المرحلة</label><input id="grade"></div>
+<div><label>اللون الأساسي (الهيدر)</label><input id="c1" type="color" value="#070b14"></div><div><label>لون التمييز (الأزرار)</label><input id="c2" type="color" value="#e8b84a"></div>
+<div><label>واتساب (دولي بدون +)</label><input id="wa" dir="ltr" placeholder="201012345678"></div><div><label>حرف الشعار</label><input id="letter" maxlength="2"></div></div>
+<label>شعار قصير تحت الاسم</label><input id="tag" value="تعليم بمستوى عالمي، من موبايلك">
+<label>نبذة عن المدرس</label><textarea id="bio" rows="3"></textarea>
+<label>طريقة الدفع (فودافون كاش / إنستاباي ...)</label><input id="pay">
+<label>رابط مشروع Supabase (Project URL)</label><input id="url" dir="ltr" placeholder="https://xxxx.supabase.co">
+<label>المفتاح العام Publishable key (يبدأ بـ sb_publishable_)</label><input id="key" dir="ltr">
+<label>رقم موبايل المدرس (للترقية)</label><input id="tph" dir="ltr" placeholder="01012345678">
+<button id="go">توليد</button><h3>config.js</h3><pre id="o1"></pre><h3>سطر الترقية (SQL Editor)</h3><pre id="o2"></pre><p class="n" id="w"></p>
+<script>
+const $=i=>document.getElementById(i),q=s=>JSON.stringify(s);
+$("go").onclick=()=>{const k=$("key").value.trim(),w=[];
+if(k&&!/^sb_publishable_/.test(k))w.push("تحذير: المفتاح لازم يكون publishable فقط. ممنوع تحط service_role أو secret أبداً.");
+if($("tph").value&&!/^01[0-9]{9}$/.test($("tph").value.trim()))w.push("رقم الموبايل غير صحيح.");
+const id="academy_"+Math.random().toString(36).slice(2,8);
+$("o1").textContent=`window.CONFIG = {
+  BRAND: ${q($("brand").value)},
+  TEACHER_NAME: ${q($("teacher").value)},
+  TAGLINE: ${q($("tag").value)},
+  HERO_BADGE: "منصة تعليمية متكاملة",
+  BIO: ${q($("bio").value)},
+  GRADE: ${q($("grade").value)},
+  SUBJECTS: ${q($("subj").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean))},
+  LOGO_URL: "",
+  LOGO_LETTER: ${q($("letter").value||($("brand").value||"م")[0])},
+  PHOTO_URL: "",
+  COLOR_PRIMARY: ${q($("c1").value)},
+  COLOR_ACCENT: ${q($("c2").value)},
+  WHATSAPP: ${q($("wa").value.trim())},
+  PAYMENT_INFO: ${q($("pay").value)},
+  SUPABASE_URL: ${q($("url").value.trim())},
+  SUPABASE_ANON_KEY: ${q(k)},
+  STORAGE_KEY: ${q(id)},
+  DEMO_TEACHER_PASSWORD: ""
+};`;
+$("o2").textContent=`update profiles set is_teacher=true where phone='${$("tph").value.trim()}';`;
+$("w").textContent=w.join(" ")};
+</script></main></body></html>
