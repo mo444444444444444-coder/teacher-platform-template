@@ -10,8 +10,11 @@ const norm=p=>(p||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).r
 const emailOf=ph=>"p"+ph+"@students.academy-app.net";
 const ms=t=>t?new Date(t).getTime():0;
 let SES=null;try{SES=JSON.parse(localStorage.getItem(SK))}catch(e){}
-let P=null,TEACH=false,loaded=false;
-const saveS=s=>{SES=s;if(s)localStorage.setItem(SK,JSON.stringify(s));else localStorage.removeItem(SK)};
+let P=null,TEACH=false,loaded=false,ROLE="student";
+const KK=SK+"_k";let SKEY=localStorage.getItem(KK)||"";
+const newKey=()=>{const u=new Uint8Array(24);crypto.getRandomValues(u);return [...u].map(b=>b.toString(16).padStart(2,"0")).join("")};
+const setKey=k=>{SKEY=k||"";if(k)localStorage.setItem(KK,k);else localStorage.removeItem(KK)};
+const saveS=s=>{SES=s;if(!s)setKey("");if(s)localStorage.setItem(SK,JSON.stringify(s));else localStorage.removeItem(SK)};
 const arMsg=m=>{m=String(m||"");
   if(/already registered|already been registered/i.test(m)) return "الرقم ده مسجل قبل كده، سجل دخول";
   if(/invalid login|invalid_credentials/i.test(m)) return "الرقم أو الباسورد غلط";
@@ -23,6 +26,7 @@ async function raw(path,o){
   o=o||{};const h={apikey:KEY,"Content-Type":"application/json"};
   if(SES&&SES.access_token&&!o.anon) h.Authorization="Bearer "+SES.access_token;
   if(o.prefer) h.Prefer=o.prefer;
+  if(SKEY&&!o.anon) h["x-session-key"]=SKEY;
   return fetch(URL_+path,{method:o.method||"GET",headers:h,body:o.body===undefined?undefined:JSON.stringify(o.body)});
 }
 async function refresh(){
@@ -52,14 +56,20 @@ async function loadProfile(){
   loaded=true;P=null;TEACH=false;
   if(!SES||!SES.user) return;
   try{const r=await q("profiles","id="+eq(SES.user.id)+"&select=*");P=r&&r[0]||null;TEACH=!!(P&&P.is_teacher)}catch(e){P=null}
+  ROLE=TEACH?"owner":"student";
+  if(P&&!TEACH){try{ROLE=(await rpc("my_role"))||"student"}catch(e){ROLE="student"}}
 }
 async function authCall(path,body){
   const r=await raw(path,{method:"POST",anon:true,body});const j=await r.json().catch(()=>({}));
   if(!r.ok) throw arMsg(j.msg||j.message||j.error_description||j.error_code||j.error);
   return j;
 }
+async function claim(){const k=newKey();setKey(k);try{await rpc("claim_session",{p_key:k})}catch(e){setKey("");throw "تعذر تسجيل الدخول، جرب تاني"}}
 const D={
   demo:false,
+  role(){return ROLE},
+  isStaff(){return ROLE!=="student"},
+  async sessionOk(){if(!SES) return true;try{return !!(await rpc("session_valid"))}catch(e){return true}},
   async me(){
     if(!loaded) await loadProfile();
     if(!P||TEACH) return null;
@@ -72,19 +82,19 @@ const D={
     if(password.length<6) throw "الباسورد 6 حروف أو أرقام على الأقل";
     const j=await authCall("/auth/v1/signup",{email:emailOf(phone),password,data:{name:name.trim(),phone}});
     if(!j.access_token) throw "الحساب اتعمل بس محتاج تأكيد. كلم المدرس.";
-    saveS({access_token:j.access_token,refresh_token:j.refresh_token,user:j.user});await loadProfile();return P;
+    saveS({access_token:j.access_token,refresh_token:j.refresh_token,user:j.user});await claim();await loadProfile();return P;
   },
   async login({phone,password}){
     phone=norm(phone);
     const j=await authCall("/auth/v1/token?grant_type=password",{email:emailOf(phone),password});
-    saveS({access_token:j.access_token,refresh_token:j.refresh_token,user:j.user});await loadProfile();
+    saveS({access_token:j.access_token,refresh_token:j.refresh_token,user:j.user});await claim();await loadProfile();
     if(TEACH){await D.logout();throw "ده حساب المدرس، ادخل من صفحة دخول المدرس"}
     return P;
   },
   async teacherLogin(pw,phone){
     phone=norm(phone);
     const j=await authCall("/auth/v1/token?grant_type=password",{email:emailOf(phone),password:pw});
-    saveS({access_token:j.access_token,refresh_token:j.refresh_token,user:j.user});await loadProfile();
+    saveS({access_token:j.access_token,refresh_token:j.refresh_token,user:j.user});await claim();await loadProfile();
     if(!TEACH){await D.logout();throw "الحساب ده مش حساب مدرس"}
   },
   async logout(){try{if(SES)await raw("/auth/v1/logout",{method:"POST"})}catch(e){}saveS(null);P=null;TEACH=false;loaded=true},
@@ -95,14 +105,18 @@ const D={
   async lessons(cid){return q("lessons","course_id="+eq(cid)+"&select=*&order=ord.asc")},
   async lesson(id){const r=await q("lessons","id="+eq(id)+"&select=*");return r[0]},
   async enrolled(sid,cid){
-    if(!sid) return false;
+    if(!sid) return false;if(ROLE!=="student") return true;
     const c=await q("courses","id="+eq(cid)+"&select=is_free");if(c[0]&&c[0].is_free) return true;
-    return (await q("enrollments","student_id="+eq(sid)+"&course_id="+eq(cid)+"&select=course_id")).length>0},
+    return (await q("enrollments","student_id="+eq(sid)+"&course_id="+eq(cid)+"&select=expires_at")).some(e=>!e.expires_at||new Date(e.expires_at)>new Date())},
   async redeem(sid,c){
     try{return await rpc("redeem_code",{p_code:(c||"").trim().toUpperCase()})}
     catch(e){throw (typeof e==="string"?e:"الكود غلط، اتأكد منه")}},
-  async quizzesForCourse(cid){return q("quizzes","course_id="+eq(cid)+"&select=*")},
-  async quiz(id){const r=await q("quizzes","id="+eq(id)+"&select=*");return r[0]},
+  async quizzesForCourse(cid){return (await rpc("course_quizzes",{p_course:cid})).map(z=>({...z,questions:{length:z.n}}))},
+  async quizInfo(id){return rpc("quiz_info",{p_quiz:id})},
+  async startQuiz(id){return rpc("start_quiz",{p_quiz:id})},
+  async submitQuiz(sid,answers){return rpc("submit_quiz",{p_session:sid,p_answers:answers})},
+  async quiz(id){return rpc("quiz_info",{p_quiz:id})},
+  async t_quiz(id){const r=await q("quizzes","id="+eq(id)+"&select=*");return r[0]},
   async setDone(sid,lid,done){
     await del("progress","student_id="+eq(sid)+"&lesson_id="+eq(lid));
     if(done) await ins("progress",{student_id:sid,lesson_id:lid},"return=minimal")},
@@ -124,7 +138,7 @@ const D={
     const n=(await q("lessons","course_id="+eq(l.course_id)+"&select=id")).length;b.ord=n+1;return (await ins("lessons",b))[0]},
   async t_delLesson(id){await del("lessons","id="+eq(id))},
   async t_saveQuiz(x){
-    const b={course_id:x.course_id,lesson_id:nul(x.lesson_id),title:x.title,minutes:x.minutes||0,opens_at:nul(x.opens_at),closes_at:nul(x.closes_at),questions:x.questions};
+    const b={course_id:x.course_id,lesson_id:nul(x.lesson_id),title:x.title,minutes:x.minutes||0,max_attempts:x.max_attempts||0,pass_mark:x.pass_mark||0,bank_size:x.bank_size||0,opens_at:nul(x.opens_at),closes_at:nul(x.closes_at),questions:x.questions};
     const r=x.id?await upd("quizzes","id="+eq(x.id),b):await ins("quizzes",b);return r[0]},
   async t_delQuiz(id){await del("quizzes","id="+eq(id))},
   async t_makeCodes(cid,n){
@@ -133,11 +147,9 @@ const D={
     const r=await ins("codes",rows);return r.map(k=>({...k,used_by:null,created:ms(k.created_at)}))},
   async t_codes(){return (await q("codes","select=*&order=created_at.desc")).map(k=>({...k,created:ms(k.created_at)}))},
   async t_students(){
-    const [ps,en,pr,at]=await Promise.all([q("profiles","is_teacher=eq.false&select=*&order=created_at.desc"),q("enrollments","select=*"),q("progress","select=student_id,lesson_id"),q("attempts","select=*")]);
-    return ps.map(s=>({...s,created:ms(s.created_at),enrollments:en.filter(e=>e.student_id===s.id),done:pr.filter(p=>p.student_id===s.id).length,attempts:at.filter(a=>a.student_id===s.id).map(a=>({...a,at:ms(a.at)}))}))},
-  async t_questions(){
-    const [qs,ps,ls]=await Promise.all([q("questions","select=*&order=at.asc"),q("profiles","select=id,name"),q("lessons","select=id,title")]);
-    return qs.map(x=>({...x,at:ms(x.at),student:(ps.find(p=>p.id===x.student_id)||{}).name,lesson:(ls.find(l=>l.id===x.lesson_id)||{}).title}))},
+    const [ps,en,pr,at]=await Promise.all([rpc("staff_students"),q("enrollments","select=*"),q("progress","select=student_id,lesson_id"),q("attempts","select=*")]);
+    return ps.map(s=>({...s,created:s.created_at,enrollments:en.filter(e=>e.student_id===s.id).map(e=>({...e,expires:ms(e.expires_at)})),done:pr.filter(p=>p.student_id===s.id).length,attempts:at.filter(a=>a.student_id===s.id).map(a=>({...a,at:ms(a.at)}))}))},
+  async t_questions(){return rpc("staff_questions")},
   async t_answer(id,text){await upd("questions","id="+eq(id),{answer:text})},
 
   async settings(){try{const r=await q("settings","id=eq.1&select=data");return (r[0]&&r[0].data)||{}}catch(e){return {}}},
@@ -152,6 +164,20 @@ const D={
     try{await authCall("/auth/v1/token?grant_type=password",{email:em,password:cur})}catch(e){throw "الباسورد الحالي غلط"}
     await api("/auth/v1/user",{method:"PUT",body:{password:nw}})},
   async t_saveSettings(o){await upd("settings","id=eq.1",{data:o})},
+  // v2: دفع يدوي، تعليقات، فريق، ملف الطالب
+  async requestPayment(cid,ref,amount,note){return rpc("request_payment",{p_course:cid,p_reference:ref,p_amount:amount||"",p_note:note||""})},
+  async myPayments(){return (await q("payment_requests","select=*&order=created_at.desc")).map(x=>({...x,at:ms(x.created_at)}))},
+  async t_payments(){return rpc("staff_payments")},
+  async t_decidePayment(id,ok,days){await rpc("decide_payment",{p_id:id,p_approve:ok,p_days:days||0})},
+  async t_grant(sid,cid,days){await rpc("grant_access",{p_student:sid,p_course:cid,p_days:days||0})},
+  async t_revoke(sid,cid){await rpc("revoke_access",{p_student:sid,p_course:cid})},
+  async t_staff(){return rpc("list_staff")},
+  async t_addStaff(phone,role){await rpc("add_staff",{p_phone:norm(phone),p_role:role})},
+  async t_removeStaff(id){await rpc("remove_staff",{p_user:id})},
+  async comments(lid){return rpc("list_comments",{p_lesson:lid})},
+  async postComment(lid,body,parent){return rpc("post_comment",{p_lesson:lid,p_body:body,p_parent:parent||null})},
+  async moderateComment(id,hidden){await rpc("moderate_comment",{p_id:id,p_hidden:hidden})},
+  async updateProfile(o){await rpc("update_profile",{p_name:o.name,p_parent_phone:o.parent_phone||"",p_grade:o.grade||"",p_gov:o.governorate||""});await loadProfile()},
   async announcements(){return (await q("announcements","select=*&order=at.desc")).map(a=>({...a,at:ms(a.at)}))},
   async t_addAnnouncement(text,link){await ins("announcements",{text,link:link||""},"return=minimal")},
   async t_delAnnouncement(id){await del("announcements","id="+eq(id))},

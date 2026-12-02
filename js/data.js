@@ -23,7 +23,7 @@ function seed(){
   };
 }
 let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.courses) S=seed();["announcements","homework","submissions","activity"].forEach(k=>S[k]=S[k]||[]);S.settings=S.settings||{};
+if(!S||!S.courses) S=seed();["announcements","homework","submissions","activity","payments","staff","comments","qsessions"].forEach(k=>S[k]=S[k]||[]);S.settings=S.settings||{};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const norm=p=>(p||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g,"");
 function code(){const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<8;i++)s+=a[Math.floor(Math.random()*a.length)];return s.slice(0,4)+"-"+s.slice(4)}
@@ -47,13 +47,31 @@ const D={
   async course(id){return S.courses.find(c=>c.id===id)},
   async lessons(cid){return S.lessons.filter(l=>l.course_id===cid).sort((a,b)=>a.ord-b.ord)},
   async lesson(id){return S.lessons.find(l=>l.id===id)},
-  async enrolled(sid,cid){const c=S.courses.find(x=>x.id===cid);return !!(sid&&c&&c.is_free)||S.enrollments.some(e=>e.student_id===sid&&e.course_id===cid)},
+  async enrolled(sid,cid){const c=S.courses.find(x=>x.id===cid);return !!(sid&&c&&c.is_free)||S.enrollments.some(e=>e.student_id===sid&&e.course_id===cid&&(!e.expires||e.expires>Date.now()))},
   async redeem(sid,c){
     c=(c||"").trim().toUpperCase();const k=S.codes.find(x=>x.code===c);
     if(!k) throw "الكود غلط، اتأكد منه"; if(k.used_by) throw "الكود ده اتستخدم قبل كده";
     k.used_by=sid;k.used_at=Date.now();S.enrollments.push({student_id:sid,course_id:k.course_id});save();return k.course_id},
-  async quizzesForCourse(cid){return S.quizzes.filter(q=>q.course_id===cid)},
+  async quizzesForCourse(cid){return S.quizzes.filter(q=>q.course_id===cid).map(q=>({...q,n:q.questions.length}))},
   async quiz(id){return S.quizzes.find(q=>q.id===id)},
+  async t_quiz(id){return S.quizzes.find(q=>q.id===id)},
+  async quizInfo(id){const z=S.quizzes.find(q=>q.id===id);if(!z)return null;const used=S.qsessions.filter(x=>x.quiz_id===id&&x.student_id===S.session&&x.done).length;
+    return {id:z.id,title:z.title,course_id:z.course_id,minutes:z.minutes||0,questions:z.bank_size>0&&z.bank_size<z.questions.length?z.bank_size:z.questions.length,max_attempts:z.max_attempts||0,attempts_used:used,pass_mark:z.pass_mark||0,opens_at:z.opens_at?new Date(z.opens_at).getTime():null,closes_at:z.closes_at?new Date(z.closes_at).getTime():null,access:true}},
+  async startQuiz(id){
+    const z=S.quizzes.find(q=>q.id===id);if(!z)throw "الكويز مش موجود";const me=S.session;
+    let s=S.qsessions.find(x=>x.quiz_id===id&&x.student_id===me&&!x.done&&(!z.minutes||x.at+z.minutes*60000>Date.now()));
+    if(!s){const used=S.qsessions.filter(x=>x.quiz_id===id&&x.student_id===me&&x.done).length;
+      if(z.max_attempts>0&&used>=z.max_attempts&&!S.teacher)throw "خلصت محاولاتك في الكويز ده";
+      let idx=z.questions.map((_,i)=>i);if(z.bank_size>0&&z.bank_size<idx.length){idx=idx.sort(()=>Math.random()-.5).slice(0,z.bank_size)}
+      const perms=idx.map(i=>z.questions[i].options.map((_,j)=>j).sort(()=>Math.random()-.5));
+      s={id:uid(),quiz_id:id,student_id:me,idx,perms,at:Date.now(),done:false};S.qsessions.push(s);save()}
+    return {session_id:s.id,title:z.title,minutes:z.minutes||0,pass_mark:z.pass_mark||0,course_id:z.course_id,started_at:s.at,now:Date.now(),
+      questions:s.idx.map((qi,p)=>({q:z.questions[qi].q,img:z.questions[qi].img||null,options:s.perms[p].map(o=>z.questions[qi].options[o])}))}},
+  async submitQuiz(sid,answers){
+    const s=S.qsessions.find(x=>x.id===sid&&!x.done);if(!s)throw "الجلسة دي خلصت أو مش بتاعتك";const z=S.quizzes.find(q=>q.id===s.quiz_id);let sc=0;
+    const review=s.idx.map((qi,p)=>{const q=z.questions[qi],pm=s.perms[p],a=answers[p]!=null?answers[p]:-1;const cd=pm.findIndex(o=>o===q.answer);if(a>=0&&a<pm.length&&pm[a]===q.answer)sc++;return {correct:cd,explanation:q.explanation||""}});
+    s.done=true;const tot=s.idx.length;S.attempts.push({id:uid(),student_id:s.student_id,quiz_id:z.id,score:sc,total:tot,at:Date.now()});save();
+    return {score:sc,total:tot,passed:!z.pass_mark||Math.floor(100*sc/Math.max(tot,1))>=z.pass_mark,pass_mark:z.pass_mark||0,review}},
   async setDone(sid,lid,done){
     S.progress=S.progress.filter(p=>!(p.student_id===sid&&p.lesson_id===lid));
     if(done)S.progress.push({student_id:sid,lesson_id:lid,at:Date.now()});save()},
@@ -80,7 +98,7 @@ const D={
   async t_delQuiz(id){S.quizzes=S.quizzes.filter(q=>q.id!==id);save()},
   async t_makeCodes(cid,n){const out=[];for(let i=0;i<n;i++){const k={code:code(),course_id:cid,used_by:null,created:Date.now()};S.codes.push(k);out.push(k)}save();return out},
   async t_codes(){return S.codes},
-  async t_students(){return S.students.map(s=>({...s,enrollments:S.enrollments.filter(e=>e.student_id===s.id),done:S.progress.filter(p=>p.student_id===s.id).length,attempts:S.attempts.filter(a=>a.student_id===s.id)}))},
+  async t_students(){return S.students.map(s=>({...s,created:s.created,enrollments:S.enrollments.filter(e=>e.student_id===s.id),done:S.progress.filter(p=>p.student_id===s.id).length,attempts:S.attempts.filter(a=>a.student_id===s.id)}))},
   async t_questions(){return S.questions.map(q=>({...q,student:(S.students.find(s=>s.id===q.student_id)||{}).name,lesson:(S.lessons.find(l=>l.id===q.lesson_id)||{}).title}))},
   async t_answer(id,text){S.questions.find(q=>q.id===id).answer=text;save()},
 
@@ -106,6 +124,22 @@ const D={
   async mySubmission(sid,hid){return S.submissions.find(x=>x.student_id===sid&&x.homework_id===hid)},
   async t_submissions(){return S.submissions.map(x=>({...x,student:(S.students.find(s=>s.id===x.student_id)||{}).name,phone:(S.students.find(s=>s.id===x.student_id)||{}).phone,hw:(S.homework.find(h=>h.id===x.homework_id)||{}).title}))},
   async t_grade(id,grade,comment){const x=S.submissions.find(y=>y.id===id);x.grade=grade;x.comment=comment;save()},
+  role(){return S.teacher?"owner":"student"},
+  isStaff(){return !!S.teacher},
+  async sessionOk(){return true},
+  async requestPayment(cid,ref,amount,note){if((ref||"").trim().length<3)throw "اكتب رقم أو مرجع التحويل";const st=S.students.find(x=>x.id===S.session);S.payments.push({id:uid(),student_id:S.session,student:st&&st.name,phone:st&&st.phone,course_id:cid,course:(S.courses.find(c=>c.id===cid)||{}).title,reference:ref,amount:amount||"",note:note||"",status:"pending",at:Date.now()});save()},
+  async myPayments(){return S.payments.filter(x=>x.student_id===S.session)},
+  async t_payments(){return S.payments.slice().sort((a,b)=>b.at-a.at)},
+  async t_decidePayment(id,ok,days){const r=S.payments.find(x=>x.id===id&&x.status==="pending");if(!r)throw "الطلب ده اتقرر قبل كده";if(ok)await D.t_grant(r.student_id,r.course_id,days);r.status=ok?"approved":"rejected";save()},
+  async t_grant(sid,cid,days){S.enrollments=S.enrollments.filter(e=>!(e.student_id===sid&&e.course_id===cid));S.enrollments.push({student_id:sid,course_id:cid,expires:days>0?Date.now()+days*864e5:null});save()},
+  async t_revoke(sid,cid){S.enrollments=S.enrollments.filter(e=>!(e.student_id===sid&&e.course_id===cid));save()},
+  async t_staff(){return S.staff},
+  async t_addStaff(phone,role){phone=norm(phone);const st=S.students.find(s=>s.phone===phone);if(!st)throw "مفيش حساب بالرقم ده. لازم يسجل في المنصة الأول";S.staff=S.staff.filter(x=>x.user_id!==st.id);S.staff.push({user_id:st.id,name:st.name,phone,role});save()},
+  async t_removeStaff(id){S.staff=S.staff.filter(x=>x.user_id!==id);save()},
+  async comments(lid){return S.comments.filter(c=>c.lesson_id===lid&&(!c.hidden||S.teacher||c.student_id===S.session)).map(c=>({...c,mine:c.student_id===S.session}))},
+  async postComment(lid,body,parent){if(!S.session&&!S.teacher)throw "سجل دخول الأول";const st=S.students.find(x=>x.id===S.session);S.comments.push({id:uid(),lesson_id:lid,parent_id:parent||null,body:String(body).slice(0,500),hidden:false,at:Date.now(),student_id:S.session||"owner",author:S.teacher?"فريق المدرس":(st&&st.name.split(" ")[0]),staff:!!S.teacher});save()},
+  async moderateComment(id,h){const c=S.comments.find(x=>x.id===id);if(c){c.hidden=h;save()}},
+  async updateProfile(o){const st=S.students.find(x=>x.id===S.session);if(!st)throw "سجل دخول الأول";Object.assign(st,{name:o.name,parent_phone:o.parent_phone,grade:o.grade,governorate:o.governorate});save()},
   async t_resetDemo(){S=seed();save()}
 };
 window.DB=D;

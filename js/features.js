@@ -67,7 +67,7 @@ window.XT={
     <div class="card" style="margin-top:16px"><h3>تصدير للنسخة النهائية</h3><textarea class="inp" id="s_exp" dir="ltr" readonly style="min-height:160px;font-family:monospace;font-size:12px">${esc(exp)}</textarea><button class="btn sm" id="s_copy" style="margin-top:8px">نسخ</button></div>`;
   },
   pickImage(key){
-    const spec=key==="LOGO_URL"?{w:512,h:512,type:"image/png",title:"اللوجو"}:{w:960,h:1200,type:"image/jpeg",title:"صورة المدرس"};
+    const SP={LOGO_URL:{w:512,h:512,type:"image/png",title:"اللوجو"},PHOTO_URL:{w:960,h:1200,type:"image/jpeg",title:"صورة المدرس"},HERO_IMAGE:{w:1600,h:900,type:"image/jpeg",title:"صورة الغلاف"},FAVICON_URL:{w:192,h:192,type:"image/png",title:"أيقونة المتصفح"}};const spec=SP[key];
     const inp=document.createElement("input");inp.type="file";inp.accept="image/*";
     inp.onchange=()=>{const f=inp.files[0];if(!f)return;if(f.size>15*1024*1024){toast("الصورة كبيرة، اختار أصغر من 15 ميجا");return}
       const url=URL.createObjectURL(f),img=new Image();
@@ -87,8 +87,8 @@ window.XT={
           try{const k=spec.w/PW,out=document.createElement("canvas");out.width=spec.w;out.height=spec.h;const c2=out.getContext("2d");c2.imageSmoothingQuality="high";
             if(spec.type==="image/jpeg"){c2.fillStyle="#fff";c2.fillRect(0,0,spec.w,spec.h)}
             c2.drawImage(img,ox*k,oy*k,img.width*base*zoom*k,img.height*base*zoom*k);
-            const blob=await new Promise(r=>out.toBlob(r,spec.type,0.92));const u=await DB.t_uploadImage(blob,key==="LOGO_URL"?"logo":"photo");
-            document.getElementById("s_"+key).value=u;document.getElementById("p_"+key).innerHTML=`<img src="${u}" alt="">`;
+            const blob=await new Promise(r=>out.toBlob(r,spec.type,0.92));const u=await DB.t_uploadImage(blob,key.split("_")[0].toLowerCase());
+            document.getElementById("s_"+key).value=u;document.getElementById("p_"+key).innerHTML=`<img src="${u}" alt="">`;C[key]=u;window.APP.applyTheme();
             const cur=Object.assign({},await DB.settings());cur[key]=u;await DB.t_saveSettings(cur);toast("تم رفع الصورة وحفظها");close()
           }catch(x){ov.querySelector("#cm").textContent=String(x);bt.disabled=false}}
       };img.src=url};inp.click()},
@@ -101,7 +101,7 @@ window.XT={
       document.querySelectorAll("[data-dh]").forEach(b=>b.onclick=async()=>{if(confirm("حذف الواجب؟")){await DB.t_delHomework(b.dataset.dh);window.APP.route()}});
       document.querySelectorAll("[data-g]").forEach(f=>f.onsubmit=async e=>{e.preventDefault();const i=f.querySelectorAll("input");await DB.t_grade(f.dataset.g,i[0].value,i[1].value);toast("تم الحفظ ")})}
     if(tab==="settings"){
-      $("sf").onsubmit=async e=>{e.preventDefault();const o={};["BRAND","TEACHER_NAME","TAGLINE","HERO_BADGE","BIO","GRADE","LOGO_URL","LOGO_LETTER","PHOTO_URL","COLOR_PRIMARY","COLOR_ACCENT","WHATSAPP","PAYMENT_INFO","LIVE_TITLE","LIVE_AT","LIVE_LINK"].forEach(k=>o[k]=$("s_"+k).value.trim());o.SUBJECTS=$("s_SUBJECTS").value.split(/[,،]/).map(x=>x.trim()).filter(Boolean);o.WHATSAPP=o.WHATSAPP.replace(/\D/g,"");await DB.t_saveSettings(o);toast("تم الحفظ ");window.APP.route()};
+      $("sf").onsubmit=async e=>{e.preventDefault();const o=Object.assign({},await DB.settings());["BRAND","TEACHER_NAME","TAGLINE","HERO_BADGE","BIO","GRADE","LOGO_URL","LOGO_LETTER","PHOTO_URL","COLOR_PRIMARY","COLOR_ACCENT","WHATSAPP","PAYMENT_INFO","LIVE_TITLE","LIVE_AT","LIVE_LINK"].forEach(k=>o[k]=$("s_"+k).value.trim());o.SUBJECTS=$("s_SUBJECTS").value.split(/[,،]/).map(x=>x.trim()).filter(Boolean);o.WHATSAPP=o.WHATSAPP.replace(/\D/g,"");await DB.t_saveSettings(o);toast("تم الحفظ ");window.APP.route()};
       document.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{$("s_"+b.dataset.rm).value="";$("p_"+b.dataset.rm).innerHTML="<span>تم الحذف، اضغط حفظ</span>"});
       document.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>window.XT.pickImage(b.dataset.up));
       $("pwf").onsubmit=async e=>{e.preventDefault();const m=$("pw_msg"),cur=$("pw_cur").value,n1=$("pw_new").value,n2=$("pw_new2").value;
