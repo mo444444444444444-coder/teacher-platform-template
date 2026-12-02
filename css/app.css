@@ -276,3 +276,4 @@ a.card.course:hover .thumb svg{transform:scale(1.12)}.course .thumb svg{transiti
 [data-theme=light] .score,[data-theme=light] .stat b{color:#8a5d00}
 [data-theme=light] .tabs a.on{color:#1a1203}
 .score{direction:ltr}
+@media(min-width:900px){.tabs{flex-wrap:wrap;overflow:visible}}

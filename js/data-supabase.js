@@ -50,6 +50,7 @@ const rpc=(f,body)=>api("/rest/v1/rpc/"+f,{method:"POST",body:body||{}});
 const eq=v=>"eq."+encodeURIComponent(v);
 const pick=(o,keys)=>{const r={};keys.forEach(k=>{if(o[k]!==undefined)r[k]=o[k]});return r};
 const course=c=>c&&({...c,desc:c.descr||""});
+const iso=v=>{if(!v)return null;const d=new Date(v);return isNaN(d)?null:d.toISOString()};
 const nul=v=>v===""||v===undefined?null:v;
 
 async function loadProfile(){
@@ -138,7 +139,7 @@ const D={
     const n=(await q("lessons","course_id="+eq(l.course_id)+"&select=id")).length;b.ord=n+1;return (await ins("lessons",b))[0]},
   async t_delLesson(id){await del("lessons","id="+eq(id))},
   async t_saveQuiz(x){
-    const b={course_id:x.course_id,lesson_id:nul(x.lesson_id),title:x.title,minutes:x.minutes||0,max_attempts:x.max_attempts||0,pass_mark:x.pass_mark||0,bank_size:x.bank_size||0,opens_at:nul(x.opens_at),closes_at:nul(x.closes_at),questions:x.questions};
+    const b={course_id:x.course_id,lesson_id:nul(x.lesson_id),title:x.title,minutes:x.minutes||0,max_attempts:x.max_attempts||0,pass_mark:x.pass_mark||0,bank_size:x.bank_size||0,opens_at:iso(x.opens_at),closes_at:iso(x.closes_at),questions:x.questions};
     const r=x.id?await upd("quizzes","id="+eq(x.id),b):await ins("quizzes",b);return r[0]},
   async t_delQuiz(id){await del("quizzes","id="+eq(id))},
   async t_makeCodes(cid,n){
