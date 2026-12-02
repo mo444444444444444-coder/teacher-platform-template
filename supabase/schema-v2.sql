@@ -358,3 +358,15 @@ revoke insert, update, delete on attempts, enrollments, staff, payment_requests 
 revoke insert on lesson_comments from authenticated;
 revoke update on profiles from authenticated; revoke insert, delete on profiles from authenticated;
 grant usage, select on all sequences in schema public to authenticated;
+
+-- ========== إصلاح: مشروع فيه تريجر تاني بيعمل صف profiles فاضي قبل تريجرنا ==========
+-- تريجرنا اسمه بيبدأ بـ zz علشان يتنفذ آخر واحد، وبيكمّل البيانات (الاسم والموبايل) بدل ما يتجاهلها.
+create or replace function handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+  insert into profiles(id,name,phone,is_teacher,parent_token)
+  values(new.id, left(coalesce(nullif(new.raw_user_meta_data->>'name',''),'طالب'),80), left(regexp_replace(coalesce(new.raw_user_meta_data->>'phone',''),'\D','','g'),15), false, replace(gen_random_uuid()::text,'-',''))
+  on conflict (id) do update set name=excluded.name, phone=excluded.phone, is_teacher=profiles.is_teacher;
+  return new;
+end $$;
+drop trigger if exists zz_academy_new_user on auth.users;
+create trigger zz_academy_new_user after insert on auth.users for each row execute function handle_new_user();

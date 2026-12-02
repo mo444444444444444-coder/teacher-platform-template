@@ -9,6 +9,7 @@ create or replace function auth.uid() returns uuid language sql stable as $$ sel
 const db=new PGlite({extensions:{pgcrypto}});
 await db.exec("create extension if not exists pgcrypto;"+pre);
 await db.exec(full); await db.exec(full);
+await db.exec(`create or replace function other_new() returns trigger language plpgsql as $$ begin insert into profiles(id,name) values(new.id,'') on conflict do nothing; return new; end $$; drop trigger if exists a_other on auth.users; create trigger a_other after insert on auth.users for each row execute function other_new();`);
 const U={T:"00000000-0000-0000-0000-0000000000a1",S1:"00000000-0000-0000-0000-0000000000b1",S2:"00000000-0000-0000-0000-0000000000b2",AS:"00000000-0000-0000-0000-0000000000c1",MD:"00000000-0000-0000-0000-0000000000c2"};
 const ph={T:"0100",S1:"0111",S2:"0122",AS:"0133",MD:"0144"};
 for(const k in U) await db.exec(`insert into auth.users(id,raw_user_meta_data) values('${U[k]}','{"name":"${k} user","phone":"${ph[k]}"}')`);
@@ -22,6 +23,7 @@ const as=async(who,sql,hdr=true)=>{
   await db.exec("reset role");return r};
 const err=r=>typeof r==="string";
 for(const k in U) await as(k,`select claim_session('${KEY[k]}')`);
+t("profile name/phone filled even if another trigger created the row first",(await db.query("select count(*)::int c from profiles where name like '% user' and phone is not null and phone<>''")).rows[0].c===5);
 // owner data
 await as("T",`insert into courses(id,title,price) values('${C1}','Course 1','100')`);
 await as("T",`insert into lessons(id,course_id,title,video) values('${L1}','${C1}','L1','vid')`);
