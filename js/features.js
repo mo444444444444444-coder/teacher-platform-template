@@ -3,6 +3,7 @@ const {esc,toast,fdate,wa,intl,C,DB,shell,safeUrl}=window.APP;
 const getShell=()=>window.APP.shell;
 const sh=(h,a)=>window.APP.shell(h,a);
 const me=()=>window.APP.getMe();
+window.APP.openFile=async(bucket,path)=>{try{const u=await DB.fileUrl(bucket,path);const a=document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener";a.download=path.split("/").pop().replace(/^\d+-/,"");document.body.appendChild(a);a.click();a.remove()}catch(e){toast(String(e))}};
 
 window.XP={
   async leaderboard(){
@@ -14,10 +15,36 @@ window.XP={
   async certificate(cid){
     const m=me();const c=await DB.course(cid);
     if(!m||!c){location.hash="#/courses";return}
-    const ls=await DB.lessons(cid);const pr=await DB.progress(m.id);
-    if(!ls.length||!ls.every(l=>pr.some(p=>p.lesson_id===l.id))){toast("لازم تخلص كل الدروس الأول");location.hash="#/course/"+cid;return}
-    sh(`<main class="page"><div class="wrap" style="max-width:820px"><div class="cert" id="cert"><div class="cert-in"><div class="mini" style="letter-spacing:2px">${esc(C.BRAND)}</div><h1>شهادة إتمام</h1><p>تشهد ${esc(C.BRAND)} بأن الطالب/ة</p><h2>${esc(m.name)}</h2><p>قد أتم/ت بنجاح كورس</p><h3>${esc(c.title)}</h3><p class="mini">تحت إشراف ${esc(C.TEACHER_NAME)}<br>${new Date().toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric"})}</p></div></div>
+    let code;try{code=await DB.issueCert(cid)}catch(e){toast(String(e));location.hash="#/course/"+cid;return}
+    const mc=(await DB.myCerts()).find(x=>x.code===code);const when=new Date(mc&&(mc.issued_at||mc.at)||Date.now());
+    const vurl=location.href.split("#")[0]+"#/verify/"+code;
+    sh(`<main class="page"><div class="wrap" style="max-width:820px"><div class="cert" id="cert"><div class="cert-in"><div class="mini" style="letter-spacing:2px">${esc(C.BRAND)}</div><h1>شهادة إتمام</h1><p>تشهد ${esc(C.BRAND)} بأن الطالب/ة</p><h2>${esc(m.name)}</h2><p>قد أتم/ت بنجاح كورس</p><h3>${esc(c.title)}</h3><p class="mini">تحت إشراف ${esc(C.TEACHER_NAME)}<br>${when.toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric"})}</p><p class="mini" dir="ltr" style="margin-top:10px">رقم الشهادة: <b>${esc(code)}</b></p></div></div>
+    <p class="mini" style="text-align:center;margin-top:10px">أي شخص يقدر يتأكد إن الشهادة حقيقية من الرابط: <span dir="ltr">${esc(vurl)}</span></p>
     <div class="row" style="margin-top:16px;justify-content:center"><button class="btn" onclick="window.print()">طباعة / حفظ PDF</button><a class="btn ghost" href="#/course/${cid}">رجوع</a></div></div></main>`,"me");
+  },
+  async verify(code){
+    let r=null,bad=false;if(code){try{r=await DB.verifyCert(code)}catch(e){bad=true}}
+    sh(`<main class="page"><div class="wrap" style="max-width:640px"><h1 class="pt">التحقق من شهادة</h1>
+    <form id="vf" class="card"><label class="f">رقم الشهادة</label><input class="inp" id="vc" dir="ltr" value="${esc(code||"")}" placeholder="C-XXXXXXXXXXXX" required><button class="btn" style="margin-top:10px">تحقق</button></form>
+    ${code?(r?`<div class="card okmsg" style="margin-top:14px"><b>شهادة صحيحة</b><p style="margin-top:6px">${esc(r.name)} أتم/ت كورس <b>${esc(r.course)}</b> بتاريخ ${new Date(+r.issued_at).toLocaleDateString("ar-EG",{day:"numeric",month:"long",year:"numeric"})}</p></div>`:`<div class="err" style="margin-top:14px">${bad?"تعذر التحقق الآن، جرب تاني":"الرقم ده مش موجود. اتأكد من كتابته."}</div>`):""}
+    </div></main>`,"");
+    const vf=document.getElementById("vf");if(vf)vf.onsubmit=e=>{e.preventDefault();location.hash="#/verify/"+encodeURIComponent(document.getElementById("vc").value.trim())};
+  },
+  async store(){
+    const m=me();const ps=(await DB.products()).filter(p=>p.active!==false);const mo=m?await DB.myOrders():[];
+    const st={new:"جديد",confirmed:"تم التأكيد",delivered:"تم التسليم",cancelled:"ملغي"};
+    sh(`<main class="page"><div class="wrap"><h1 class="pt">المتجر</h1><div class="crumb">اطلب المنتج وهنتواصل معاك لتأكيد الدفع والتسليم (بدون دفع أونلاين).</div>
+    <div class="grid g3">${ps.map(p=>`<div class="card">${p.image?`<img src="${esc(safeUrl(p.image))}" alt="" style="width:100%;height:170px;object-fit:cover;border-radius:12px;margin-bottom:10px">`:""}<h3>${esc(p.title)}</h3><p class="mini" style="margin:6px 0">${esc(p.descr||"")}</p>${p.price?`<span class="pill gold">${esc(p.price)}</span>`:""} <button class="btn sm" data-buy="${p.id}" style="margin-top:8px">اطلب</button></div>`).join("")||`<div class="card empty-state">المتجر فاضي دلوقتي.</div>`}</div>
+    <div id="buyform"></div>
+    ${mo.length?`<h3 style="margin:20px 0 8px">طلباتي</h3>${mo.map(o=>`<div class="q-item"><b>${esc((ps.find(p=>p.id===o.product_id)||{}).title||"منتج")}</b> <span class="pill">${st[o.status]||o.status}</span> <span class="mini">${fdate(o.at)}</span></div>`).join("")}`:""}
+    </div></main>`,"");
+    document.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>{
+      if(!m){location.hash="#/login";return}
+      const p=ps.find(x=>x.id===b.dataset.buy);
+      document.getElementById("buyform").innerHTML=`<form id="bf" class="card" style="margin-top:16px;max-width:520px"><h3>طلب: ${esc(p.title)}</h3>${fld("bph","رقم موبايلك للتواصل",m.phone||"")}${fld("bad","العنوان (لو هيتوصل)","")}${fld("bnote","ملاحظات","")}<button class="btn" style="margin-top:10px">تأكيد الطلب</button></form>`;
+      document.getElementById("bf").onsubmit=async e=>{e.preventDefault();try{await DB.placeOrder(p.id,document.getElementById("bph").value,document.getElementById("bad").value,document.getElementById("bnote").value);toast("تم استلام طلبك");XP.store()}catch(x){toast(String(x))}};
+      document.getElementById("buyform").scrollIntoView({behavior:"smooth"});
+    });
   },
   async homework(hid){
     const m=me();const all=[];for(const c of await DB.courses()) all.push(...await DB.homeworkFor(c.id));
@@ -26,10 +53,10 @@ window.XP={
     sh(`<main class="page"><div class="wrap" style="max-width:720px"><div class="crumb"><a href="#/course/${h.course_id}">رجوع للكورس</a></div><h1 class="pt">${esc(h.title)}</h1>
     ${h.due?`<span class="pill gold">آخر ميعاد: ${esc(h.due)}</span>`:""}
     <div class="card" style="margin:14px 0"><p style="white-space:pre-wrap">${esc(h.desc||"")}</p></div>
-    ${m?`<div class="card"><h3>تسليمك</h3><form id="hf"><textarea class="inp" id="ht" placeholder="اكتب إجابتك، أو حط لينك الملف (صورة الحل على Google Drive مثلاً)" required>${esc(sub?sub.text:"")}</textarea><button class="btn" style="margin-top:10px">${sub?"تحديث التسليم":"تسليم الواجب"}</button></form>
+    ${m?`<div class="card"><h3>تسليمك</h3><form id="hf"><textarea class="inp" id="ht" placeholder="اكتب إجابتك، أو حط لينك الملف (صورة الحل على Google Drive مثلاً)" >${esc(sub?sub.text:"")}</textarea><label class="f">أو ارفع صورة/ملف الحل (حتى 10 ميجا)</label><input class="inp" type="file" id="hfile" accept="image/*,.pdf,.doc,.docx">${sub&&sub.file_path?`<div class="mini">اتسلم ملف قبل كده. رفع ملف جديد هيستبدله.</div>`:""}<button class="btn" style="margin-top:10px">${sub?"تحديث التسليم":"تسليم الواجب"}</button></form>
     ${sub&&sub.grade?`<div class="okmsg">التقدير: ${esc(sub.grade)} ${sub.comment?"- "+esc(sub.comment):""}</div>`:sub?`<div class="mini" style="margin-top:8px">اتسلم ${fdate(sub.at)}، في انتظار التصحيح</div>`:""}</div>`:`<a class="btn" href="#/login">سجل دخول للتسليم</a>`}
     </div></main>`,"courses");
-    const f=document.getElementById("hf");if(f)f.onsubmit=async e=>{e.preventDefault();await DB.submitHomework(m.id,hid,document.getElementById("ht").value);toast("تم التسليم ");XP.homework(hid)};
+    const f=document.getElementById("hf");if(f)f.onsubmit=async e=>{e.preventDefault();try{const fl=document.getElementById("hfile").files[0];const txt=document.getElementById("ht").value;if(!fl&&!txt.trim()){toast("اكتب إجابة أو ارفع ملف");return}let fp="";if(fl)fp=await DB.uploadFile("submissions",m.id,fl);await DB.submitHomework(m.id,hid,txt||"(ملف مرفق)",fp);toast("تم التسليم ");XP.homework(hid)}catch(x){toast(String(x))}};
   }
 };
 
@@ -45,7 +72,7 @@ window.XT={
     const subs=await DB.t_submissions();const hws=[];for(const c of cs) hws.push(...await DB.homeworkFor(c.id));
     return `<div class="card" style="margin-bottom:16px"><h3>واجب جديد</h3><form id="hwf"><label class="f">الكورس</label><select class="inp" id="hc">${cs.map(c=>`<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select>${fld("ht2","عنوان الواجب","")}<label class="f">التفاصيل</label><textarea class="inp" id="hd"></textarea>${fld("hdue","آخر ميعاد (نص حر)","","مثال: الجمعة 10 مساءً")}<button class="btn" style="margin-top:10px">نشر الواجب</button></form></div>
     <h3 style="margin-bottom:8px">الواجبات (${hws.length})</h3>${hws.map(h=>`<div class="q-item"><b>${esc(h.title)}</b> <button class="btn sm red" data-dh="${h.id}">حذف</button></div>`).join("")}
-    <h3 style="margin:18px 0 8px">التسليمات (${subs.length})</h3>${subs.slice().reverse().map(x=>`<div class="q-item"><div class="mini">${esc(x.student||"")} - ${esc(x.hw||"")} - ${fdate(x.at)}</div><p style="margin:6px 0;white-space:pre-wrap">${esc(x.text)}</p><form data-g="${x.id}" class="row"><input class="inp" style="width:110px" placeholder="التقدير" value="${esc(x.grade||"")}" required><input class="inp sp" placeholder="تعليق" value="${esc(x.comment||"")}"><button class="btn sm">حفظ</button>${x.phone?`<a class="btn sm dark" target="_blank" rel="noopener" href="${wa(intl(x.phone),"تم تصحيح واجب "+(x.hw||"")+". التقدير: "+(x.grade||""))}"></a>`:""}</form></div>`).join("")||`<div class="empty-state">لسه مفيش تسليمات.</div>`}`;
+    <h3 style="margin:18px 0 8px">التسليمات (${subs.length})</h3>${subs.slice().reverse().map(x=>`<div class="q-item"><div class="mini">${esc(x.student||"")} - ${esc(x.hw||"")} - ${fdate(x.at)}</div><p style="margin:6px 0;white-space:pre-wrap">${esc(x.text)}</p>${x.file_path?`<button type="button" class="btn sm dark" data-sf="${esc(x.file_path)}">فتح الملف المرفق</button>`:""}<form data-g="${x.id}" class="row"><input class="inp" style="width:110px" placeholder="التقدير" value="${esc(x.grade||"")}" required><input class="inp sp" placeholder="تعليق" value="${esc(x.comment||"")}"><button class="btn sm">حفظ</button>${x.phone?`<a class="btn sm dark" target="_blank" rel="noopener" href="${wa(intl(x.phone),"تم تصحيح واجب "+(x.hw||"")+". التقدير: "+(x.grade||""))}"></a>`:""}</form></div>`).join("")||`<div class="empty-state">لسه مفيش تسليمات.</div>`}`;
   },
   async settings(){
     const s=Object.assign({},C);
@@ -98,6 +125,7 @@ window.XT={
     if(tab==="announce"){$("af2").onsubmit=async e=>{e.preventDefault();await DB.t_addAnnouncement($("at").value,$("al").value);toast("تم النشر ");window.APP.route()};
       document.querySelectorAll("[data-da]").forEach(b=>b.onclick=async()=>{await DB.t_delAnnouncement(b.dataset.da);window.APP.route()})}
     if(tab==="homework"){$("hwf").onsubmit=async e=>{e.preventDefault();await DB.t_saveHomework({course_id:$("hc").value,title:$("ht2").value,desc:$("hd").value,due:$("hdue").value});toast("تم ");window.APP.route()};
+      document.querySelectorAll("[data-sf]").forEach(b=>b.onclick=()=>window.APP.openFile("submissions",b.dataset.sf));
       document.querySelectorAll("[data-dh]").forEach(b=>b.onclick=async()=>{if(confirm("حذف الواجب؟")){await DB.t_delHomework(b.dataset.dh);window.APP.route()}});
       document.querySelectorAll("[data-g]").forEach(f=>f.onsubmit=async e=>{e.preventDefault();const i=f.querySelectorAll("input");await DB.t_grade(f.dataset.g,i[0].value,i[1].value);toast("تم الحفظ ")})}
     if(tab==="settings"){
@@ -111,5 +139,4 @@ window.XT={
       $("s_copy").onclick=()=>{$("s_exp").select();try{navigator.clipboard.writeText($("s_exp").value)}catch(e){document.execCommand("copy")}toast("تم النسخ ")}}
   }
 };
-window.APP.start();
 })();

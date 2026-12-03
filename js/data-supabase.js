@@ -134,7 +134,7 @@ const D={
     const r=c.id?await upd("courses","id="+eq(c.id),b):await ins("courses",b);return course(r[0])},
   async t_delCourse(id){await del("courses","id="+eq(id))},
   async t_saveLesson(l){
-    const b=pick(l,["course_id","title","video","pdf_url","notes","free"]);
+    const b=pick(l,["course_id","title","video","pdf_url","notes","free","file_path"]);
     if(l.id){const r=await upd("lessons","id="+eq(l.id),b);return r[0]}
     const n=(await q("lessons","course_id="+eq(l.course_id)+"&select=id")).length;b.ord=n+1;return (await ins("lessons",b))[0]},
   async t_delLesson(id){await del("lessons","id="+eq(id))},
@@ -190,15 +190,43 @@ const D={
     const b={course_id:h.course_id,title:h.title,descr:h.desc||"",due:h.due||""};
     const r=h.id?await upd("homework","id="+eq(h.id),b):await ins("homework",b);return r[0]},
   async t_delHomework(id){await del("homework","id="+eq(id))},
-  async submitHomework(sid,hid,text){
+  async submitHomework(sid,hid,text,file_path){
     const ex=await q("submissions","student_id="+eq(sid)+"&homework_id="+eq(hid)+"&select=id");
-    if(ex[0]) await upd("submissions","id="+eq(ex[0].id),{text,at:new Date().toISOString()});
-    else await ins("submissions",{student_id:sid,homework_id:hid,text},"return=minimal")},
+    if(ex[0]) await upd("submissions","id="+eq(ex[0].id),Object.assign({text,at:new Date().toISOString()},file_path?{file_path}:{}));
+    else await ins("submissions",Object.assign({student_id:sid,homework_id:hid,text},file_path?{file_path}:{}),"return=minimal")},
   async mySubmission(sid,hid){const r=await q("submissions","student_id="+eq(sid)+"&homework_id="+eq(hid)+"&select=*");return r[0]?{...r[0],at:ms(r[0].at)}:undefined},
   async t_submissions(){
     const [ss,ps,hs]=await Promise.all([q("submissions","select=*&order=at.asc"),q("profiles","select=id,name,phone"),q("homework","select=id,title")]);
     return ss.map(x=>({...x,at:ms(x.at),student:(ps.find(p=>p.id===x.student_id)||{}).name,phone:(ps.find(p=>p.id===x.student_id)||{}).phone,hw:(hs.find(h=>h.id===x.homework_id)||{}).title}))},
   async t_grade(id,grade,comment){await upd("submissions","id="+eq(id),{grade,comment})},
+  // v3: حضور، شهادات، متجر، إحصائيات، ملفات
+  async t_attSheet(cid,day){return rpc("attendance_sheet",{p_course:cid,p_day:day})},
+  async t_markAtt(cid,day,marks){return rpc("mark_attendance",{p_course:cid,p_day:day,p_marks:marks})},
+  async t_attSummary(cid){return rpc("attendance_summary",{p_course:cid})},
+  async myAttendance(){return q("attendance","select=course_id,day,status&order=day.desc&limit=200")},
+  async issueCert(cid){return rpc("issue_certificate",{p_course:cid})},
+  async verifyCert(code){return rpc("verify_certificate",{p_code:code})},
+  async myCerts(){return (await q("certificates","select=*&order=issued_at.desc")).map(c=>({...c,at:ms(c.issued_at)}))},
+  async products(){return q("products","select=*&order=ord.asc,created_at.desc")},
+  async t_saveProduct(p){const b={title:p.title,descr:p.descr||"",price:p.price||"",image:p.image||"",active:p.active!==false};const r=p.id?await upd("products","id="+eq(p.id),b):await ins("products",b);return r[0]},
+  async t_delProduct(id){await del("products","id="+eq(id))},
+  async placeOrder(pid,phone,address,note){return rpc("place_order",{p_product:pid,p_phone:norm(phone),p_address:address||"",p_note:note||""})},
+  async myOrders(){return (await q("orders","select=*&order=created_at.desc")).map(o=>({...o,at:ms(o.created_at)}))},
+  async t_orders(){return rpc("staff_orders")},
+  async t_setOrder(id,status){return rpc("set_order_status",{p_id:id,p_status:status})},
+  async t_analytics(){return rpc("staff_analytics")},
+  async uploadFile(bucket,folder,file){
+    if(file.size>10*1024*1024) throw "الملف أكبر من 10 ميجا";
+    const safe=(file.name||"file").replace(/[^A-Za-z0-9._-]/g,"_").slice(-60),path=folder+"/"+Date.now()+"-"+safe;
+    const go=()=>fetch(URL_+"/storage/v1/object/"+bucket+"/"+path,{method:"POST",headers:Object.assign({apikey:KEY,Authorization:"Bearer "+(SES&&SES.access_token),"Content-Type":file.type||"application/octet-stream"},SKEY?{"x-session-key":SKEY}:{}),body:file});
+    let r=await go();if(r.status===401&&await refresh())r=await go();
+    if(!r.ok) throw "تعذر رفع الملف (مسموح فقط لو انت مشترك/مدرس والملف أقل من 10 ميجا)";
+    return path},
+  async fileUrl(bucket,path){
+    const go=()=>fetch(URL_+"/storage/v1/object/authenticated/"+bucket+"/"+path,{headers:Object.assign({apikey:KEY,Authorization:"Bearer "+(SES&&SES.access_token)},SKEY?{"x-session-key":SKEY}:{})});
+    let r=await go();if(r.status===401&&await refresh())r=await go();
+    if(!r.ok) throw "مش مسموح لك تفتح الملف";
+    return URL.createObjectURL(await r.blob())},
   async t_resetDemo(){}
 };
 window.DB=D;
