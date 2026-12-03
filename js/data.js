@@ -26,7 +26,7 @@ function seed(){
   };
 }
 let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.courses) S=seed();["announcements","homework","submissions","activity","payments","staff","comments","qsessions"].forEach(k=>S[k]=S[k]||[]);S.settings=S.settings||{};
+if(!S||!S.courses){S=seed();localStorage.setItem(KEY,JSON.stringify(S))}["announcements","homework","submissions","activity","payments","staff","comments","qsessions"].forEach(k=>S[k]=S[k]||[]);S.settings=S.settings||{};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const norm=p=>(p||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g,"");
 function code(){const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<8;i++)s+=a[Math.floor(Math.random()*a.length)];return s.slice(0,4)+"-"+s.slice(4)}
