@@ -51,7 +51,7 @@ XT.students=async(arg,cs)=>{
       <form id="gf" class="row" style="margin-top:10px"><select class="inp sp" id="gc">${cs.filter(c=>!c.is_free).map(c=>`<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select><select class="inp" id="gd" style="width:auto"><option value="0">مفتوح</option><option value="30">30 يوم</option><option value="90">90 يوم</option><option value="180">180 يوم</option><option value="365">سنة</option></select><button class="btn">تفعيل يدوي</button></form></div>
     ${s.attempts.length?`<div class="card" style="margin-top:16px"><h3>درجات الكويزات</h3><table class="t"><tr><th>التاريخ</th><th>الدرجة</th></tr>${s.attempts.slice().reverse().map(a=>`<tr><td>${ago(a.at)}</td><td><b>${a.score}/${a.total}</b></td></tr>`).join("")}</table></div>`:""}`;
   }
-  return `<div class="row" style="margin-bottom:12px"><h3>الطلاب (${st.length})</h3><span class="sp"></span><input class="inp" id="sq" placeholder="ابحث بالاسم أو الموبايل" style="max-width:260px"></div>
+  return `<div class="row" style="margin-bottom:12px"><h3>الطلاب (${st.length})</h3><span class="sp"></span><button class="btn sm ghost" id="sxp">تصدير Excel/CSV</button><input class="inp" id="sq" placeholder="ابحث بالاسم أو الموبايل" style="max-width:260px"></div>
   <div class="scroll-x"><table class="t" id="stt"><tr><th>الاسم</th><th>الموبايل</th><th>الاشتراكات</th><th>دروس</th><th>متوسط</th><th></th></tr>${st.map(s=>{const a=s.attempts;const avg=a.length?Math.round(a.reduce((t,x)=>t+x.score/Math.max(x.total,1),0)/a.length*100)+"%":"-";
     return `<tr data-s="${esc((s.name||"")+" "+(s.phone||""))}"><td>${esc(s.name)}</td><td dir="ltr">${esc(s.phone||"")}</td><td>${s.enrollments.length}</td><td>${s.done}</td><td>${avg}</td><td><a class="btn sm ghost" href="#/teacher/students/${s.id}">فتح</a></td></tr>`}).join("")||`<tr><td colspan="6" class="empty-state">لسه مفيش طلاب.</td></tr>`}</table></div>`;
 };
@@ -95,6 +95,7 @@ XT.wire=(tab,arg,cs)=>{
   }
   if(tab==="students"){
     const q=$("sq");if(q)q.oninput=()=>{const v=q.value.trim();document.querySelectorAll("#stt tr[data-s]").forEach(r=>{r.style.display=r.dataset.s.includes(v)?"":"none"})};
+    const xp=$("sxp");if(xp)xp.onclick=async()=>{const st=await DB.t_students();const esc2=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;const rows=[["الاسم","الموبايل","موبايل ولي الأمر","الصف","المحافظة","عدد الاشتراكات","دروس خلصها","متوسط الدرجات"]];for(const s of st){const a=s.attempts;const avg=a.length?Math.round(a.reduce((t,x)=>t+x.score/Math.max(x.total,1),0)/a.length*100)+"%":"-";rows.push([s.name,s.phone,s.parent_phone,s.grade,s.governorate,s.enrollments.length,s.done,avg])}const csv="﻿"+rows.map(r=>r.map(esc2).join(",")).join("\n");const u=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=u;a.download="students.csv";a.click();URL.revokeObjectURL(u);toast("اتنزل ملف الطلاب")};
     const gf=$("gf");if(gf)gf.onsubmit=async e=>{e.preventDefault();try{await DB.t_grant(arg,$("gc").value,+$("gd").value);toast("تم التفعيل");go()}catch(x){toast(String(x))}};
     document.querySelectorAll("[data-rev]").forEach(b=>b.onclick=async()=>{if(confirm("سحب الاشتراك؟")){try{await DB.t_revoke(arg,b.dataset.rev);toast("تم السحب");go()}catch(x){toast(String(x))}}});
   }
