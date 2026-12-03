@@ -15,9 +15,11 @@ const t0=Date.now();
 let ref=A["project-ref"];
 if(!ref){
   const projs=await sb("GET","/v1/projects");log("existing projects:",projs.length,projs.map(p=>p.name+":"+p.status).join(", "));
-  const orgs=await sb("GET","/v1/organizations");const org=A.org||orgs[0].id;
+  const orgs=await sb("GET","/v1/organizations");const org=A.org||orgs[0].slug||orgs[0].id;
   const pass=crypto.randomBytes(18).toString("base64url");
-  const p=await sb("POST","/v1/projects",{name:"teacher-"+A.slug,organization_id:org,db_pass:pass,region:A.region||"eu-central-1"});ref=p.id||p.ref;log("project created",ref)}
+  let p;try{p=await sb("POST","/v1/projects",{name:"teacher-"+A.slug,organization_slug:org,db_pass:pass,region:A.region||"eu-central-1"})}
+  catch(e){log("create with region failed, retrying default region:",e.message.slice(0,120));p=await sb("POST","/v1/projects",{name:"teacher-"+A.slug,organization_slug:org,db_pass:pass})}
+  ref=p.id||p.ref;log("project created",ref)}
 for(let i=0;i<60;i++){const p=await sb("GET","/v1/projects/"+ref);if(p.status==="ACTIVE_HEALTHY"){log("project healthy");break}if(i===59)throw new Error("project not healthy: "+p.status);await sleep(10000)}
 // 2) auth config: no email confirmation (students sign up with phone-based emails)
 await sb("PATCH","/v1/projects/"+ref+"/config/auth",{mailer_autoconfirm:true,site_url:"https://"+GHU+".github.io/"+A.slug+"/"});log("auth configured");
