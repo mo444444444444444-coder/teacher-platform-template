@@ -18,6 +18,9 @@ function seed(){
     courses:[{id:c1,title:"كورس تجريبي: "+(CF.SUBJECTS[0]||"المادة"),desc:"شرح مبسط لكل وحدات المنهج مع تدريبات وكويزات بعد كل درس. (ده كورس تجريبي، عدله أو احذفه من لوحة المدرس)",grade:CF.GRADE,subject:CF.SUBJECTS[0]||""},
       {id:c2,title:"مراجعة نهائية",desc:"ملخصات مركزة وتدريبات على كل أجزاء المنهج قبل الامتحان.",grade:CF.GRADE,subject:CF.SUBJECTS[0]||"",price:"250 ج"},
       {id:c3,title:"كورس مجاني: أساسيات",desc:"ابدأ من هنا: شرح الأساسيات بشكل مبسط ومجاني لكل الطلاب.",grade:CF.GRADE,subject:CF.SUBJECTS[0]||"",is_free:true}],
+    products:[{id:uid(),title:"ملزمة المراجعة النهائية",descr:"ملخص شامل لكل المنهج في ملزمة واحدة، تتسلم من المدرس أو بالشحن.",price:"120 جنيه",image:"",active:true},
+      {id:uid(),title:"كتاب التدريبات",descr:"تدريبات محلولة على كل وحدة مع نماذج امتحانات.",price:"90 جنيه",image:"",active:true}],
+    orders:[],
     lessons:l.concat(["الدرس الأول","الدرس الثاني"].map((t,i)=>({id:uid(),course_id:c2,title:t,video:"",pdf_url:"",notes:"",ord:i+1,free:i===0})),["مقدمة","الأساسيات"].map((t,i)=>({id:uid(),course_id:c3,title:t,video:"",pdf_url:"",notes:"",ord:i+1,free:true}))),quizzes:[q],codes:[],students:[],enrollments:[],progress:[],attempts:[],questions:[],
     session:null,teacher:false,demo:true,settings:{},announcements:[],homework:[],submissions:[],activity:[]
   };
