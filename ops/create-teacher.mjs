@@ -1,8 +1,10 @@
 // Usage: node create-teacher.mjs --slug arabic-demo --brand "أكاديمية" --teacher "أ. محمد" --subject "اللغة العربية" --grade "ثانوي" --phone 01000000000 --wa 2010... [--project-ref REF] [--org ORG_ID] [--color1 #..] [--color2 #..] [--photo path]
 // Env: SB_TOKEN_FILE (Supabase access token file), GH_TOKEN_FILE (GitHub token file). Tokens are read from files, never printed.
 import fs from "fs";import path from "path";import crypto from "crypto";import {execSync} from "child_process";
-const A=Object.fromEntries(process.argv.slice(2).reduce((a,x,i,r)=>x.startsWith("--")?[...a,[x.slice(2),r[i+1]]]:a,[]));
-const SB=fs.readFileSync(process.env.SB_TOKEN_FILE,"utf8").trim(),GH=fs.readFileSync(process.env.GH_TOKEN_FILE,"utf8").trim();
+const BOOL=new Set(["dry-run"]);
+const A=Object.fromEntries(process.argv.slice(2).reduce((a,x,i,r)=>{if(!x.startsWith("--"))return a;const k=x.slice(2);return BOOL.has(k)?[...a,[k,"true"]]:[...a,[k,r[i+1]]]},[]));
+const DRY=!!A["dry-run"];
+const SB=DRY?"":fs.readFileSync(process.env.SB_TOKEN_FILE,"utf8").trim(),GH=DRY?"":fs.readFileSync(process.env.GH_TOKEN_FILE,"utf8").trim();
 const ROOT=path.resolve(new URL("..",import.meta.url).pathname);const GHU="mo444444444444444-coder";
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));const log=(...a)=>console.log(new Date().toISOString().slice(11,19),...a);
 const sb=async(m,p,b)=>{const r=await fetch("https://api.supabase.com"+p,{method:m,headers:{Authorization:"Bearer "+SB,"content-type":"application/json"},body:b?JSON.stringify(b):undefined});const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(m+" "+p+" "+r.status+" "+String(t).slice(0,300));return j};
@@ -11,6 +13,41 @@ for(const k of ["slug","brand","teacher","phone"])if(!A[k])throw new Error("miss
 if(!/^01[0-9]{9}$/.test(A.phone))throw new Error("bad phone");
 if(!/^[a-z0-9-]{3,40}$/.test(A.slug))throw new Error("bad slug");
 const t0=Date.now();
+if(DRY){
+  // Offline rehearsal: validate inputs, prove the site render, no API calls.
+  const sql0=fs.readFileSync(path.join(ROOT,"supabase/setup-all.sql"),"utf8");
+  if(!sql0.includes("__OWNER_PHONE__"))throw new Error("setup-all.sql missing __OWNER_PHONE__ placeholder");
+  const ref="dryrunref";
+  const out="/tmp/site-"+A.slug;fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
+  execSync(`cd ${ROOT} && git archive HEAD | tar -x -C ${out} && rm -rf ${out}/supabase/tests ${out}/ops ${out}/tests`);
+  const q=JSON.stringify;
+  fs.writeFileSync(out+"/js/config.js",`window.CONFIG = {
+  BRAND: ${q(A.brand)},
+  TEACHER_NAME: ${q(A.teacher)},
+  TAGLINE: ${q(A.tagline||"تعليم بمستوى عالمي، من موبايلك")},
+  HERO_BADGE: "منصة تعليمية متكاملة",
+  BIO: ${q(A.bio||"")},
+  GRADE: ${q(A.grade||"")},
+  SUBJECTS: ${q(A.subject?[A.subject]:[])},
+  LOGO_URL: "",
+  LOGO_LETTER: ${q([...A.brand][0])},
+  PHOTO_URL: ${q(A.photo?"icons/teacher.jpg":"")},
+  COLOR_PRIMARY: ${q(A.color1||"#070b14")},
+  COLOR_ACCENT: ${q(A.color2||"#e8b84a")},
+  WHATSAPP: ${q(A.wa||"")},
+  PAYMENT_INFO: ${q(A.pay||"حوّل على فودافون كاش أو إنستاباي وابعت صورة التحويل على واتساب، وهتستلم كود التفعيل.")},
+  SUPABASE_URL: ${q("https://"+ref+".supabase.co")},
+  SUPABASE_ANON_KEY: "sb_publishable_DRYRUN",
+  STORAGE_KEY: ${q("academy_"+A.slug.replace(/-/g,"_"))},
+  DEMO_TEACHER_PASSWORD: ""
+};
+`);
+  if(A.photo)fs.copyFileSync(A.photo,out+"/icons/teacher.jpg");
+  fs.writeFileSync(out+"/sw.js",fs.readFileSync(out+"/sw.js","utf8").replace(/const V="[^"]*"/,'const V="'+A.slug+'-v1"'));
+  const files=execSync(`cd ${out} && find . -type f | wc -l`).toString().trim();
+  console.log(JSON.stringify({dry_run:true,slug:A.slug,owner_phone:A.phone,site_files:+files,out,url_would_be:"https://"+GHU+".github.io/"+A.slug+"/"}));
+  process.exit(0);
+}
 // 1) project
 let ref=A["project-ref"];
 if(!ref){
