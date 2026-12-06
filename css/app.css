@@ -277,3 +277,7 @@ a.card.course:hover .thumb svg{transform:scale(1.12)}.course .thumb svg{transiti
 [data-theme=light] .tabs a.on{color:#1a1203}
 .score{direction:ltr}
 @media(min-width:900px){.tabs{flex-wrap:wrap;overflow:visible}}
+
+/* صف إحصائيات مضغوط (يفضل 3 أعمدة على الموبايل) */
+.g3s{grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:560px){.g3s .stat b{font-size:26px}.g3s .stat span{font-size:12px}.g3s .card.stat{padding:14px 6px}}
