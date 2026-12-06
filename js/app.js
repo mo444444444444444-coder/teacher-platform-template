@@ -25,6 +25,7 @@ const logoHtml=()=>C.LOGO_URL?`<img src="${esc(safeUrl(C.LOGO_URL))}" alt="" sty
 
 function shell(inner,active){
   const teacher=DB.isStaff();
+  document.body.classList.toggle("staff",active==="teacher");
   const nav=`<nav class="main">
    <a href="#/" class="hide-m ${active==="home"?"on":""}">الرئيسية</a>
    <a href="#/courses" class="hide-m ${active==="courses"?"on":""}">الكورسات</a><a href="#/leaderboard" class="hide-m ${active==="lb"?"on":""}">لوحة الشرف</a>
