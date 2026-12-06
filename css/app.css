@@ -281,3 +281,8 @@ a.card.course:hover .thumb svg{transform:scale(1.12)}.course .thumb svg{transiti
 /* صف إحصائيات مضغوط (يفضل 3 أعمدة على الموبايل) */
 .g3s{grid-template-columns:repeat(3,1fr);gap:10px}
 @media(max-width:560px){.g3s .stat b{font-size:26px}.g3s .stat span{font-size:12px}.g3s .card.stat{padding:14px 6px}}
+
+/* على الموبايل: مساحة سفلية علشان الشريط السفلي ما يغطيش المحتوى */
+@media(max-width:820px){main.page{padding-bottom:104px}}
+/* لوحة المدرس: زرار واتساب العائم مالوش لازمة جوه اللوحة وبيغطي المحتوى */
+.staff .wa{display:none}
