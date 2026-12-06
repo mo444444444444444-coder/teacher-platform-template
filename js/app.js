@@ -312,8 +312,23 @@ async function teacher(tab,arg){
   const cs=await DB.courses();
   if(tab==="home"&&DB.role()==="owner"||tab==="home"&&DB.role()==="assistant"){
     const [st,qs,codes]=await Promise.all([DB.t_students(),DB.t_questions(),DB.t_codes()]);
-    body=`<div class="grid g3"><div class="card stat"><b>${st.length}</b><span>طالب مسجل</span></div><div class="card stat"><b>${qs.filter(q=>!q.answer).length}</b><span>أسئلة محتاجة رد</span></div><div class="card stat"><b>${codes.filter(c=>!c.used_by).length}</b><span>أكواد متاحة</span></div></div>
-    <div class="card" style="margin-top:16px"><h3>ابدأ من هنا</h3><ol style="padding-inline-start:22px;margin-top:8px;line-height:2"><li>ادخل "الكورسات والدروس" وضيف دروس (لينك يوتيوب Unlisted + ملف PDF).</li><li>اعمل كويز من "الكويزات".</li><li>اطلع أكواد من "أكواد الاشتراك" وادي كل طالب كود بعد ما يدفع.</li><li>رد على أسئلة الطلاب من "أسئلة الطلاب".</li></ol></div>
+    let lessons=0;for(const c of cs) lessons+=(await DB.lessons(c.id)).length;
+    const site=location.origin+location.pathname;
+    const shared=localStorage.getItem(C.STORAGE_KEY+"_shared")==="1";
+    const steps=[
+      {done:cs.length>0,t:"ضيف أول كورس",h:"من تبويب الكورسات والدروس. اسم الكورس والسعر، وبس.",href:"#/teacher/courses"},
+      {done:lessons>0,t:"ضيف أول درس جوه الكورس",h:"لينك فيديو يوتيوب Unlisted، أو ملف PDF ترفعه من جهازك.",href:cs[0]?"#/teacher/courses/"+cs[0].id:"#/teacher/courses"},
+      {done:codes.length>0,t:"اطلع أول كود اشتراك",h:"الطالب بيدفع، انت بتديله كود، والكود بيفتح الكورس.",href:"#/teacher/codes"},
+      {done:shared,t:"ابعت لينك المنصة لأول طالب",h:"اللينك تحت. انسخه وابعته على واتساب.",href:""}
+    ];
+    const doneCount=steps.filter(s=>s.done).length;
+    const pct=Math.round(doneCount/steps.length*100);
+    const checklist=doneCount===steps.length
+      ? `<div class="card" style="margin-top:16px"><div class="row"><b>منصتك جاهزة</b><span class="sp"></span><span class="pill ok">${steps.length} / ${steps.length}</span></div><p class="mini" style="margin-top:6px">الطلاب بيفتحوا اللينك، يسجلوا بموبايلهم، ويستخدموا الكود اللي انت بتبعته.</p></div>`
+      : `<div class="card" style="margin-top:16px"><div class="row"><h3>ابدأ من هنا</h3><span class="sp"></span><span class="mini">${doneCount} من ${steps.length}</span></div><div class="bar" style="margin:10px 0 4px"><i style="width:${pct}%"></i></div>${steps.map((s,i)=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);gap:10px;align-items:flex-start"><span class="pill ${s.done?"ok":"gold"}">${s.done?"تم":i+1}</span><div style="flex:1"><b style="${s.done?"color:var(--mute)":""}">${s.t}</b><div class="mini">${s.h}</div></div>${s.done?"":(s.href?`<a class="btn sm ghost" href="${s.href}">افتح</a>`:`<button class="btn sm ghost" id="shc2">انسخ اللينك</button>`)}</div>`).join("")}</div>`;
+    body=`<div class="grid g3s"><div class="card stat"><b>${st.length}</b><span>طالب مسجل</span></div><div class="card stat"><b>${qs.filter(q=>!q.answer).length}</b><span>أسئلة محتاجة رد</span></div><div class="card stat"><b>${codes.filter(c=>!c.used_by).length}</b><span>أكواد متاحة</span></div></div>
+    ${checklist}
+    <div class="card" style="margin-top:16px"><h3>لينك منصتك</h3><p class="mini" style="margin:4px 0 10px">ده اللينك اللي تبعته للطلاب. يفتح على أي موبايل من غير تحميل.</p><input class="inp" id="shl" readonly dir="ltr" value="${esc(site)}"><div class="row" style="margin-top:10px"><button class="btn sm" id="shc">نسخ اللينك</button><a class="btn sm dark" target="_blank" rel="noopener" id="shw" href="${wa("","لينك منصتنا: "+site)}">إرسال على واتساب</a></div></div>
     ${DB.demo?`<div class="row" style="margin-top:16px"><button class="btn sm red" id="rs">إعادة ضبط بيانات التجربة</button></div>`:""}`;
   }
   if(tab==="courses"){
@@ -358,6 +373,11 @@ const dtl=v=>{if(!v)return "";const d=new Date(v);if(isNaN(d))return "";const p=
 const qRow=q=>{const nm="r"+Math.random().toString(36).slice(2,8);return `<div class="card qrow" style="margin-top:12px;background:var(--surface2)"><input class="inp qq" placeholder="نص السؤال" value="${esc(q.q)}" dir="auto" required><input class="inp qi" placeholder="لينك صورة للسؤال (اختياري)" value="${esc(q.img||"")}" dir="ltr" style="margin-top:6px">${q.options.map((o,j)=>`<div class="row" style="margin-top:6px"><input type="radio" name="${nm}" class="rad" ${q.answer===j?"checked":""} data-j="${j}"><input class="inp sp qo" dir="auto" placeholder="اختيار ${j+1}" value="${esc(o)}" required></div>`).join("")}<div class="mini" style="margin-top:6px">علّم الدايرة جنب الإجابة الصح</div><input class="inp qe" placeholder="شرح الإجابة (يظهر للطالب بعد التصحيح)" value="${esc(q.explanation||"")}" dir="auto" style="margin-top:6px"><button type="button" class="btn sm red rmq" style="margin-top:6px">حذف السؤال</button></div>`};
 function wireTeacher(tab,arg,cs){
   const $=id=>document.getElementById(id);
+  const markShared=()=>{try{localStorage.setItem(C.STORAGE_KEY+"_shared","1")}catch(e){}};
+  const copySite=()=>{const i=$("shl");if(!i)return;i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand("copy")}markShared();toast("تم النسخ")};
+  const shc=$("shc"); if(shc) shc.onclick=copySite;
+  const shc2=$("shc2"); if(shc2) shc2.onclick=copySite;
+  const shw=$("shw"); if(shw) shw.onclick=()=>{markShared()};
   const rs=$("rs"); if(rs) rs.onclick=async()=>{if(confirm("متأكد؟ هيمسح كل بيانات التجربة")){await DB.t_resetDemo();toast("تم");teacher("home")}};
   const nc=$("nc"); if(nc) nc.onclick=async()=>{const c=await DB.t_saveCourse({title:"كورس جديد",desc:"",grade:C.GRADE,subject:(C.SUBJECTS||[""])[0]});location.hash="#/teacher/courses/"+c.id};
   const cf=$("cf"); if(cf){cf.onsubmit=async e=>{e.preventDefault();await DB.t_saveCourse({id:arg,title:$("ct").value,desc:$("cd").value,subject:$("cs").value,price:$("cpr").value,old_price:$("cpo").value,month:$("cmo").value,starts:$("cst").value,is_free:$("cfr").checked});toast("تم الحفظ ")};
