@@ -44,6 +44,7 @@ const D={
   async login({phone,password}){
     phone=norm(phone);const st=S.students.find(s=>s.phone===phone&&s.password===password);
     if(!st) throw "الرقم أو الباسورد غلط"; S.session=st.id;S.teacher=false;save();return st},
+  async claimTeacher(){return false},
   async teacherLogin(pw){ if(pw!==(S.settings.TPW||CF.DEMO_TEACHER_PASSWORD||"teacher123")) throw "الباسورد غلط"; S.teacher=true;S.session=null;save()},
   async logout(){S.session=null;S.teacher=false;save()},
   async courses(){return S.courses},
