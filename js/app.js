@@ -144,8 +144,8 @@ function priceBadge(c){
 function courseCard(c){return `<a class="card course" href="#/course/${c.id}"><div class="thumb"><svg viewBox="0 0 24 24" width="60" height="60" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" style="position:relative;filter:drop-shadow(0 6px 24px rgba(232,184,74,.55))"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg></div><span class="pill gold">${esc(c.grade||"")}</span><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p>${priceBadge(c)}<span class="btn sm dark">ادخل الكورس</span></a>`}
 
 async function courses(){
-  let cs=await DB.courses();const subj=decodeURIComponent((location.hash.split("?s=")[1]||""));const subs=[...new Set(cs.map(c=>c.subject).filter(Boolean))];if(subj)cs=cs.filter(c=>c.subject===subj);
-  shell(`<main class="page"><div class="wrap"><h1 class="pt">الكورسات</h1><div class="crumb">اختار الكورس اللي عايزه</div>${demoNote()}${subs.length>1?`<div class="tabs"><a href="#/courses" class="${subj?"":"on"}">الكل</a>${subs.map(x=>`<a href="#/courses?s=${encodeURIComponent(x)}" class="${x===subj?"on":""}">${esc(x)}</a>`).join("")}</div>`:""}
+  let cs=await DB.courses();const hasDemo=cs.some(c=>c.is_demo);const subj=decodeURIComponent((location.hash.split("?s=")[1]||""));const subs=[...new Set(cs.map(c=>c.subject).filter(Boolean))];if(subj)cs=cs.filter(c=>c.subject===subj);
+  shell(`<main class="page"><div class="wrap"><h1 class="pt">الكورسات</h1><div class="crumb">اختار الكورس اللي عايزه</div>${demoNote()}${hasDemo?`<div class="note">الكورسات اللي تحت تجريبية للعرض، وهتتشال لوحدها أول ما حساب المدرس يتعمل.</div>`:""}${subs.length>1?`<div class="tabs"><a href="#/courses" class="${subj?"":"on"}">الكل</a>${subs.map(x=>`<a href="#/courses?s=${encodeURIComponent(x)}" class="${x===subj?"on":""}">${esc(x)}</a>`).join("")}</div>`:""}
   <div class="grid g3">${cs.map(courseCard).join("")||`<div class="empty-state">لسه مفيش كورسات.</div>`}</div></div></main>${footer()}`,"courses");
 }
 
@@ -269,7 +269,7 @@ async function authPage(mode){
 }
 async function teacherLogin(){
   shell(`<main class="page"><div class="wrap"><div class="form card"><h1 class="pt" style="text-align:center">دخول المدرس</h1>${demoNote()}
-  <form id="tf">${DB.demo?"":`<label class="f">رقم موبايل المدرس</label><input class="inp" id="tph" inputmode="numeric" dir="ltr" required>`}<label class="f">الباسورد</label><input class="inp" id="tp" type="password" dir="ltr" required><div id="em"></div><button class="btn" style="width:100%;margin-top:14px">دخول</button></form></div></div></main>`,"me");
+  <form id="tf">${DB.demo?"":`<label class="f">رقم موبايل المدرس</label><input class="inp" id="tph" inputmode="numeric" dir="ltr" required>`}<label class="f">الباسورد</label><input class="inp" id="tp" type="password" dir="ltr" required><div id="em"></div><button class="btn" style="width:100%;margin-top:14px">دخول</button></form>${DB.demo?"":`<p style="text-align:center;margin-top:14px" class="mini">أول مرة؟ <a href="#/teacher-signup" style="color:var(--gold);font-weight:700">اعمل حساب المدرس</a></p>`}</div></div></main>`,"me");
   document.getElementById("tf").onsubmit=async e=>{e.preventDefault();try{await DB.teacherLogin(document.getElementById("tp").value,(document.getElementById("tph")||{}).value);me=null;location.hash="#/teacher"}catch(x){document.getElementById("em").innerHTML=`<div class="err">${esc(x)}</div>`}};
 }
 
@@ -301,6 +301,19 @@ async function parent(token){
 }
 
 
+async function teacherSignup(){
+  if(DB.demo){location.hash="#/teacher-login";return}
+  shell(`<main class="page"><div class="wrap"><div class="form card"><h1 class="pt" style="text-align:center">حساب المدرس</h1>
+  <p class="crumb" style="text-align:center">الصفحة دي لأول مرة بس: أول حساب يتعمل من هنا بيبقى هو حساب المدرس.</p>
+  <form id="tsf"><label class="f">اسم المدرس</label><input class="inp" id="tn" required><label class="f">رقم الموبايل</label><input class="inp" id="tph2" inputmode="numeric" dir="ltr" required><label class="f">الباسورد</label><input class="inp" id="tpw2" type="password" dir="ltr" required><div id="em"></div><button class="btn" style="width:100%;margin-top:14px">إنشاء حساب المدرس</button></form>
+  <p style="text-align:center;margin-top:14px" class="mini"><a href="#/teacher-login">عندك حساب؟ دخول المدرس</a></p></div></div></main>`,"me");
+  document.getElementById("tsf").onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector("button");b.disabled=true;
+    try{await DB.signup({name:document.getElementById("tn").value,phone:document.getElementById("tph2").value,password:document.getElementById("tpw2").value});
+      const ok=await DB.claimTeacher();await refreshMe();
+      if(ok){toast("تم إنشاء حساب المدرس");location.hash="#/teacher"}
+      else{document.getElementById("em").innerHTML='<div class="err">فيه حساب مدرس بالفعل على المنصة. سجل دخول من صفحة دخول المدرس.</div>';b.disabled=false}}
+    catch(x){document.getElementById("em").innerHTML=`<div class="err">${esc(x)}</div>`;b.disabled=false}};
+}
 // ---------- لوحة المدرس ----------
 async function teacher(tab,arg){
   if(!DB.isStaff()){location.hash="#/teacher-login";return}
@@ -421,6 +434,7 @@ async function route(){
     if(p==="login") return authPage("login");
     if(p==="signup") return authPage("signup");
     if(p==="teacher-login") return teacherLogin();
+    if(p==="teacher-signup") return teacherSignup();
     if(p==="me") return mePage();
     if(p==="parent") return parent(a);
     if(p==="plan") return plan();
